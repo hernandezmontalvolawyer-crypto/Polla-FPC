@@ -132,8 +132,15 @@ src/
 
 ## Estado actual
 
-Este repositorio contiene el **andamiaje inicial**: estructura, esquema de
-base de datos, autenticación base y rutas placeholder. La lógica de negocio
-(motor de puntuación, formularios, RLS) se implementa en prompts posteriores.
-Los 10 puntos `[COMPLETAR]` aún abiertos del PRD están señalados con
-comentarios en el código donde condicionan cada módulo.
+Implementado: andamiaje (estructura, esquema, autenticación base) y el
+**módulo de captura de predicciones** — predicción inicial (HU-P03),
+predicción por partido (HU-P04) y vista "mis predicciones" (HU-P06), con
+bloqueo temporal server-side (D.1/D.2: cierre 24 h antes de la Fecha 1 y 1 h
+antes de cada partido, siempre con el reloj del servidor) y validaciones de
+integridad (D.4, nómina del goleador).
+
+Pendiente para prompts posteriores: registro (HU-P01), login por magic link
+(HU-P02), panel administrativo (calendario, resultados, pagos), motor de
+puntuación, tabla de posiciones y RLS. Los puntos `[COMPLETAR]` aún abiertos
+del PRD están señalados con comentarios en el código donde condicionan cada
+módulo.
