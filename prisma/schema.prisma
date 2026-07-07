@@ -1,0 +1,336 @@
+// Modelo de datos — sección C.1 del PRD "Polla FPC Liga BetPlay Dimayor II 2026".
+// Los timestamps se almacenan en UTC (regla D.1); la conversión a COT ocurre en
+// src/lib/time/cot.ts y en la capa de presentación.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // conexión pooled (pgbouncer, puerto 6543)
+  directUrl = env("DIRECT_URL") // conexión directa (puerto 5432), solo Prisma Migrate
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum NombreRol {
+  participante
+  administrador
+}
+
+enum EstadoPago {
+  pendiente
+  validado
+  rechazado
+}
+
+enum Fase {
+  fase_1 // Todos contra Todos (19 fechas)
+  fase_2 // Cuadrangulares Semifinales (6 fechas, grupos A y B)
+  fase_3 // Final (ida y vuelta)
+}
+
+enum Grupo {
+  A
+  B
+}
+
+// Máquina de estados de un partido — sección (e) del PRD.
+// predicciones_abiertas/predicciones_cerradas se derivan en lectura contra
+// hora_cierre_predicciones (arquitectura, sección (e)); el enum conserva los
+// estados que dependen de acción manual del administrador.
+enum EstadoPartido {
+  programado
+  predicciones_abiertas
+  predicciones_cerradas
+  resultado_pendiente
+  resultado_cargado
+  puntaje_calculado
+}
+
+enum EstadoPrediccionInicial {
+  no_enviada
+  enviada
+  cerrada_sin_envio
+}
+
+enum EstadoPrediccionPartido {
+  enviada
+  cerrada_sin_envio
+}
+
+enum CategoriaPuntaje {
+  campeon // 25 pts
+  finalistas // 20 pts (par exacto, sin orden)
+  clasificados_cuadrangulares // 10 pts por equipo acertado
+  resultado_exacto // 5 pts
+  ganador_partido // 3 pts (acumulable con resultado_exacto)
+  goleador // 2 pts (excluye autogoles)
+}
+
+// ---------------------------------------------------------------------------
+// Modelos
+// ---------------------------------------------------------------------------
+
+model Rol {
+  id       Int       @id @default(autoincrement())
+  nombre   NombreRol @unique
+  usuarios Usuario[]
+
+  @@map("rol")
+}
+
+model Usuario {
+  id                    Int        @id @default(autoincrement())
+  // Vínculo con auth.users de Supabase (autenticación por magic link,
+  // arquitectura sección (b)). Sustituye al password_hash del PRD.
+  auth_user_id          String?    @unique @db.Uuid
+  nombre_completo       String
+  // [COMPLETAR] #1 del PRD: criterio de unicidad (documento vs. correo) pendiente.
+  documento_identidad   String?
+  correo                String     @unique
+  telefono              String?
+  rol_id                Int
+  fecha_registro        DateTime   @default(now())
+  estado_pago           EstadoPago @default(pendiente)
+  // Marca excepciones autorizadas por el administrador (HU-A02).
+  cupo_autorizado_extra Boolean    @default(false)
+  // Activo = pago validado + cupo vigente (regla D.3).
+  activo                Boolean    @default(false)
+
+  rol                   Rol                 @relation(fields: [rol_id], references: [id])
+  prediccion_inicial    PrediccionInicial?
+  predicciones_partido  PrediccionPartido[]
+  pagos                 Pago[]              @relation("PagosDelUsuario")
+  pagos_validados       Pago[]              @relation("PagosValidadosPor")
+  puntajes              Puntaje[]
+  resultados_ingresados ResultadoOficial[]
+  eventos_auditoria     BitacoraAuditoria[]
+
+  @@index([rol_id])
+  @@map("usuario")
+}
+
+model Equipo {
+  id         Int     @id @default(autoincrement())
+  nombre     String  @unique
+  escudo_url String?
+
+  jugadores                Jugador[]
+  partidos_local           Partido[]               @relation("PartidoLocal")
+  partidos_visitante       Partido[]               @relation("PartidoVisitante")
+  predicciones_campeon     PrediccionInicial[]     @relation("PrediccionCampeon")
+  predicciones_finalista_1 PrediccionInicial[]     @relation("PrediccionFinalista1")
+  predicciones_finalista_2 PrediccionInicial[]     @relation("PrediccionFinalista2")
+  predicciones_clasificado PrediccionClasificado[]
+  resultados_como_ganador  ResultadoOficial[]      @relation("EquipoGanador")
+
+  @@map("equipo")
+}
+
+model Jugador {
+  id        Int    @id @default(autoincrement())
+  nombre    String
+  equipo_id Int
+
+  // [COMPLETAR] #5 del PRD: fuente y proceso de actualización de la nómina.
+  equipo                    Equipo              @relation(fields: [equipo_id], references: [id])
+  goles                     ResultadoGoleador[]
+  predicciones_como_goleador PrediccionPartido[]
+
+  @@index([equipo_id])
+  @@map("jugador")
+}
+
+model Partido {
+  id                  Int           @id @default(autoincrement())
+  fase                Fase
+  // Fecha 1-19 en Fase I; jornada 1-3 ida/vuelta en Fase II; 1-2 en Fase III.
+  jornada             Int
+  grupo               Grupo? // solo aplica a Fase II
+  equipo_local_id     Int
+  equipo_visitante_id Int
+  // Almacenado en UTC; interpretado en COT para reglas de negocio (D.1).
+  fecha_hora_partido  DateTime
+  estado              EstadoPartido @default(programado)
+  // Mantenido por la aplicación: fecha_hora_partido − 1 hora. Se recalcula
+  // ante cualquier cambio de fecha/hora (HU-A03).
+  hora_cierre_predicciones DateTime
+
+  equipo_local     Equipo              @relation("PartidoLocal", fields: [equipo_local_id], references: [id])
+  equipo_visitante Equipo              @relation("PartidoVisitante", fields: [equipo_visitante_id], references: [id])
+  resultado_oficial ResultadoOficial?
+  predicciones     PrediccionPartido[]
+  puntajes         Puntaje[]
+
+  @@index([equipo_local_id])
+  @@index([equipo_visitante_id])
+  @@index([fase, jornada])
+  @@map("partido")
+}
+
+model PrediccionInicial {
+  id                     Int                     @id @default(autoincrement())
+  // Un participante tiene una sola predicción inicial.
+  usuario_id             Int                     @unique
+  campeon_equipo_id      Int? // nullable si no se envió a tiempo
+  finalista_1_equipo_id  Int?
+  finalista_2_equipo_id  Int?
+  // Criterio de desempate de la tabla general (D.6). Almacenado en UTC.
+  timestamp_envio        DateTime?
+  estado                 EstadoPrediccionInicial @default(no_enviada)
+
+  usuario      Usuario                 @relation(fields: [usuario_id], references: [id])
+  campeon      Equipo?                 @relation("PrediccionCampeon", fields: [campeon_equipo_id], references: [id])
+  finalista_1  Equipo?                 @relation("PrediccionFinalista1", fields: [finalista_1_equipo_id], references: [id])
+  finalista_2  Equipo?                 @relation("PrediccionFinalista2", fields: [finalista_2_equipo_id], references: [id])
+  clasificados PrediccionClasificado[]
+
+  @@map("prediccion_inicial")
+}
+
+// Tabla puente — exactamente 8 registros por predicción inicial (D.4).
+model PrediccionClasificado {
+  id                    Int @id @default(autoincrement())
+  prediccion_inicial_id Int
+  equipo_id             Int
+
+  prediccion_inicial PrediccionInicial @relation(fields: [prediccion_inicial_id], references: [id])
+  equipo             Equipo            @relation(fields: [equipo_id], references: [id])
+
+  @@unique([prediccion_inicial_id, equipo_id])
+  @@index([equipo_id])
+  @@map("prediccion_clasificado")
+}
+
+model PrediccionPartido {
+  id                           Int                     @id @default(autoincrement())
+  usuario_id                   Int
+  partido_id                   Int
+  goles_local_predicho         Int
+  goles_visitante_predicho     Int
+  jugador_goleador_predicho_id Int?
+  timestamp_envio              DateTime
+  estado                       EstadoPrediccionPartido @default(enviada)
+
+  usuario           Usuario  @relation(fields: [usuario_id], references: [id])
+  partido           Partido  @relation(fields: [partido_id], references: [id])
+  jugador_goleador  Jugador? @relation(fields: [jugador_goleador_predicho_id], references: [id])
+
+  @@unique([usuario_id, partido_id])
+  @@index([partido_id])
+  @@index([jugador_goleador_predicho_id])
+  @@map("prediccion_partido")
+}
+
+model ResultadoOficial {
+  id                       Int      @id @default(autoincrement())
+  partido_id               Int      @unique
+  goles_local_real         Int
+  goles_visitante_real     Int
+  // Nullable si empate. En Fase II/III registra el clasificado según llave —
+  // [COMPLETAR] #8 del PRD: el modelado definitivo del "clasificado de llave"
+  // se resolverá antes de implementar el motor de puntuación de esas fases.
+  equipo_ganador_id        Int?
+  ingresado_por_usuario_id Int
+  timestamp_ingreso        DateTime @default(now())
+
+  partido       Partido             @relation(fields: [partido_id], references: [id])
+  equipo_ganador Equipo?            @relation("EquipoGanador", fields: [equipo_ganador_id], references: [id])
+  ingresado_por Usuario             @relation(fields: [ingresado_por_usuario_id], references: [id])
+  goleadores    ResultadoGoleador[]
+
+  @@index([equipo_ganador_id])
+  @@index([ingresado_por_usuario_id])
+  @@map("resultado_oficial")
+}
+
+// Tabla puente — permite múltiples goles/goleadores por partido (HU-A04).
+model ResultadoGoleador {
+  id                   Int     @id @default(autoincrement())
+  resultado_oficial_id Int
+  // Nullable si autogol (excluido de la categoría goleador, D.5 categoría 7).
+  jugador_id           Int?
+  es_autogol           Boolean @default(false)
+
+  resultado_oficial ResultadoOficial @relation(fields: [resultado_oficial_id], references: [id])
+  jugador           Jugador?         @relation(fields: [jugador_id], references: [id])
+
+  @@index([resultado_oficial_id])
+  @@index([jugador_id])
+  @@map("resultado_goleador")
+}
+
+model Puntaje {
+  id                Int              @id @default(autoincrement())
+  usuario_id        Int
+  categoria         CategoriaPuntaje
+  // Nulo para campeon/finalistas/clasificados_cuadrangulares (no atadas a partido).
+  partido_id        Int?
+  puntos_obtenidos  Int
+  timestamp_calculo DateTime         @default(now())
+
+  usuario Usuario  @relation(fields: [usuario_id], references: [id])
+  partido Partido? @relation(fields: [partido_id], references: [id])
+
+  @@index([usuario_id])
+  @@index([partido_id])
+  @@map("puntaje")
+}
+
+model Pago {
+  id                      Int        @id @default(autoincrement())
+  usuario_id              Int
+  monto                   Decimal    @default(50000) @db.Decimal(12, 2)
+  fecha_pago              DateTime?
+  // [COMPLETAR] #7 del PRD: medios de pago habilitados. La arquitectura asume
+  // flujo manual (comprobante + validación del administrador) por defecto.
+  medio_pago              String?
+  comprobante_url         String?
+  estado                  EstadoPago @default(pendiente)
+  validado_por_usuario_id Int?
+  fecha_validacion        DateTime?
+
+  usuario      Usuario  @relation("PagosDelUsuario", fields: [usuario_id], references: [id])
+  validado_por Usuario? @relation("PagosValidadosPor", fields: [validado_por_usuario_id], references: [id])
+
+  @@index([usuario_id])
+  @@index([validado_por_usuario_id])
+  @@map("pago")
+}
+
+// Entidad de cálculo agregado (D.7) — sin FK hacia las demás tablas.
+model FondoPremios {
+  id                   Int      @id @default(autoincrement())
+  total_recaudado      Decimal  @db.Decimal(14, 2)
+  monto_fondo_premios  Decimal  @db.Decimal(14, 2) // 90%
+  monto_administracion Decimal  @db.Decimal(14, 2) // 10%
+  monto_primer_puesto  Decimal  @db.Decimal(14, 2) // 50% del fondo de premios
+  monto_segundo_puesto Decimal  @db.Decimal(14, 2) // 30%
+  monto_tercer_puesto  Decimal  @db.Decimal(14, 2) // 20%
+  fecha_calculo        DateTime @default(now())
+
+  @@map("fondo_premios")
+}
+
+model BitacoraAuditoria {
+  id               Int      @id @default(autoincrement())
+  usuario_admin_id Int
+  // ej.: carga_resultado, validacion_pago, autorizacion_cupo_extra, edicion_resultado
+  accion           String
+  // ej.: resultado_oficial, pago, usuario
+  entidad_afectada String
+  entidad_id       Int
+  valor_anterior   Json?
+  valor_nuevo      Json?
+  timestamp        DateTime @default(now())
+
+  usuario_admin Usuario @relation(fields: [usuario_admin_id], references: [id])
+
+  @@index([usuario_admin_id])
+  @@index([entidad_afectada, entidad_id])
+  @@map("bitacora_auditoria")
+}

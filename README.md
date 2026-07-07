@@ -1,0 +1,139 @@
+# Polla FPC — Liga BetPlay Dimayor II 2026
+
+Plataforma de predicciones deportivas sobre las tres fases de la Liga BetPlay
+Dimayor II 2026 (27 partidos), para máximo 50 participantes. Carga de
+resultados manual por el administrador, motor de puntuación automático de
+7 categorías y tabla de posiciones pública.
+
+## Stack
+
+| Componente | Tecnología |
+|---|---|
+| Framework | Next.js (App Router) + TypeScript |
+| ORM | Prisma 6 |
+| Base de datos | Supabase (PostgreSQL gestionado) |
+| Autenticación | Supabase Auth — magic link (participantes) + rol administrador con defensa en profundidad |
+| Despliegue | Vercel (plan Hobby) |
+
+## Requisitos
+
+- Node.js 20 o superior
+- npm
+- Un proyecto en [Supabase](https://supabase.com) (plan gratuito es suficiente)
+
+## Instalación local
+
+1. **Clonar e instalar dependencias** (el `postinstall` genera el cliente Prisma):
+
+   ```bash
+   git clone <url-del-repositorio> polla-fpc
+   cd polla-fpc
+   npm install
+   ```
+
+2. **Configurar variables de entorno:**
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Completa los valores reales según los comentarios del archivo. Los
+   obtienes del panel de Supabase (*Project Settings → API* y
+   *Project Settings → Database*). Next.js y la CLI de Prisma leen `.env`
+   automáticamente; el archivo está en `.gitignore` y nunca se versiona.
+
+   > El proyecto arranca en modo desarrollo sin credenciales de Supabase
+   > (las rutas públicas funcionan y las protegidas redirigen a `/login`),
+   > pero cualquier operación de datos o autenticación las requiere.
+
+3. **Aplicar las migraciones** (requiere `DATABASE_URL` y `DIRECT_URL` reales):
+
+   ```bash
+   npm run db:migrate:deploy   # aplica prisma/migrations contra Supabase
+   ```
+
+   Para crear nuevas migraciones durante el desarrollo: `npm run db:migrate:dev`.
+
+4. **Levantar el servidor de desarrollo:**
+
+   ```bash
+   npm run dev
+   ```
+
+   La aplicación queda en <http://localhost:3000>.
+
+## Scripts disponibles
+
+| Script | Descripción |
+|---|---|
+| `npm run dev` | Servidor de desarrollo |
+| `npm run build` | Compilación de producción |
+| `npm run start` | Servir la compilación de producción |
+| `npm run lint` | ESLint |
+| `npm run db:generate` | Regenerar el cliente Prisma |
+| `npm run db:migrate:dev` | Crear/aplicar migraciones en desarrollo |
+| `npm run db:migrate:deploy` | Aplicar migraciones (producción/CI) |
+| `npm run db:studio` | Prisma Studio (explorador de datos) |
+
+## Configuración de Supabase Auth (manual, una sola vez)
+
+En el panel de Supabase:
+
+1. **Authentication → Providers:** habilitar *Email* con *Magic Link*.
+2. **Authentication → URL Configuration:** definir *Site URL* (dominio de
+   producción) y agregar `http://localhost:3000` a *Redirect URLs*.
+3. **Project Settings → Auth → SMTP Settings:** configurar un proveedor SMTP
+   externo (ej. Resend) — el SMTP por defecto de Supabase tiene un límite bajo
+   de correos/hora, insuficiente para la ventana de registro previa al
+   23 de julio de 2026.
+4. **Primer administrador:** registrar su correo en `ADMIN_EMAILS` y, tras la
+   primera migración, actualizar su `rol_id` al rol `administrador`
+   directamente en el editor de tablas de Supabase. Por diseño no existe
+   autoasignación de rol administrador dentro de la aplicación.
+
+## Despliegue en Vercel
+
+1. Crear el repositorio en GitHub (**privado** — el proyecto maneja datos
+   personales y de pago) y hacer push.
+2. En [Vercel](https://vercel.com), importar el repositorio (plan Hobby).
+3. En *Project Settings → Environment Variables*, replicar todas las variables
+   de `.env.example` con valores reales para *Production* y *Preview*.
+4. Cada push a `main` despliega automáticamente. El build ejecuta
+   `prisma generate` vía `postinstall`.
+5. Actualizar en Supabase la *Site URL* y las *Redirect URLs* con el dominio
+   asignado por Vercel.
+
+**Limitaciones de capa gratuita a tener presentes:** Supabase pausa el
+proyecto tras 7 días sin actividad (reactivación manual o consulta programada
+mensual); Vercel Hobby limita las funciones serverless a 10 s (suficiente para
+este sistema).
+
+## Estructura del proyecto
+
+```
+prisma/                  # Esquema y migraciones (14 tablas, 8 enums)
+src/
+├── app/
+│   ├── (publico)/       # Landing y tabla de posiciones (sin sesión)
+│   ├── (participante)/  # Login, registro, predicciones, historial
+│   ├── admin/           # Panel administrativo (guard requireAdmin)
+│   └── api/revalidate/  # Revalidación manual (respaldo)
+├── lib/
+│   ├── db/              # Cliente Prisma singleton
+│   ├── supabase/        # Clientes Supabase servidor/navegador
+│   ├── auth/            # Sesión y guards (participante/administrador)
+│   ├── time/            # Utilidades de hora COT — fuente de verdad temporal
+│   ├── scoring/         # Motor de puntuación (7 categorías) — pendiente
+│   ├── validaciones/    # Cierres de formulario y cupos — pendiente
+│   └── auditoria/       # Escritura en bitacora_auditoria
+├── actions/             # Server Actions (participante/ y admin/) — pendientes
+└── components/          # Componentes de UI — pendientes
+```
+
+## Estado actual
+
+Este repositorio contiene el **andamiaje inicial**: estructura, esquema de
+base de datos, autenticación base y rutas placeholder. La lógica de negocio
+(motor de puntuación, formularios, RLS) se implementa en prompts posteriores.
+Los 10 puntos `[COMPLETAR]` aún abiertos del PRD están señalados con
+comentarios en el código donde condicionan cada módulo.

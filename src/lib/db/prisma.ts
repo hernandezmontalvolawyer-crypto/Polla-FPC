@@ -1,0 +1,11 @@
+import { PrismaClient } from "@prisma/client";
+
+// Singleton para evitar agotar conexiones en desarrollo (hot reload) y
+// respetar el límite de conexiones del pooler de Supabase (pgbouncer).
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+
+export const prisma = globalForPrisma.prisma ?? new PrismaClient();
+
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.prisma = prisma;
+}
