@@ -147,7 +147,17 @@ tabla de posiciones pública con desglose por categoría y desempate D.6
 de inscripciones, pagos y fondo de premios 90/10 + 50/30/20 (HU-A02, HU-A06).
 El recálculo de puntajes es determinístico e idempotente.
 
-Pendiente para prompts posteriores: autorregistro (HU-P01), login por magic
-link (HU-P02), gestión del calendario (HU-A03) y RLS. Los puntos
-`[COMPLETAR]` aún abiertos del PRD están señalados con comentarios en el
-código donde condicionan cada módulo.
+Ciclo de QA (ver [docs/checklist-qa.md](docs/checklist-qa.md)): se
+implementaron el **autorregistro (HU-P01)** y el **login por magic link
+(HU-P02)** con la ruta `/auth/confirm`, se protegió `/api/revalidate`, y el
+motor quedó cubierto por pruebas reproducibles: `npm run qa:motor` (funciones
+puras) y `npm run qa:e2e` (end-to-end contra una BD PostgreSQL local).
+
+Documentación operativa en `docs/`: [manual del administrador](docs/manual-administrador.md),
+[manual del participante](docs/manual-participante.md),
+[guía de despliegue](docs/despliegue.md) y [script RLS](docs/sql/habilitar-rls.sql).
+
+Pendiente: gestión del calendario desde el panel (HU-A03 — por ahora se carga
+vía Prisma Studio/Supabase) y la verificación post-despliegue P1–P4 del
+checklist. Los puntos `[COMPLETAR]` aún abiertos del PRD están señalados con
+comentarios en el código.

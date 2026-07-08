@@ -1,7 +1,18 @@
-// Validación de cupos (D.3): máximo 50 participantes activos, un cupo por
-// registro salvo cupo_autorizado_extra, inscripciones hasta el 23 de julio de
-// 2026 23:59 COT. Bloqueado parcialmente por [COMPLETAR] #1 y #6 del PRD.
-// TODO: implementar junto con el formulario de registro (HU-P01).
-export function validarCupos(): never {
-  throw new Error("No implementado: validación de cupos — prompt posterior.");
+import { ahoraUtc } from "@/lib/time/cot";
+
+// Reglas de cupo e inscripción (D.3 del PRD).
+
+export const CUPO_MAXIMO = 50;
+
+// Fecha máxima de inscripción: jueves 23 de julio de 2026, 23:59 COT
+// (UTC−5 → 2026-07-24 04:59 UTC). La hora exacta es la asumida por el PRD
+// ([COMPLETAR] #6): si se define otra, este es el único punto a cambiar.
+export const FECHA_LIMITE_INSCRIPCION_UTC = new Date(
+  "2026-07-24T04:59:59.999Z"
+);
+
+// Evaluada SIEMPRE con el reloj del servidor (D.1), dentro de la Server
+// Action de registro: la hora del dispositivo del usuario no participa.
+export function estaAbiertaInscripcion(ahora: Date = ahoraUtc()): boolean {
+  return ahora <= FECHA_LIMITE_INSCRIPCION_UTC;
 }

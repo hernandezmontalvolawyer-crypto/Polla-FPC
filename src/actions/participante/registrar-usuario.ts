@@ -1,8 +1,97 @@
 "use server";
 
-// HU-P01 — Registro e inscripción. Validará cupos (D.3) y fecha límite de
-// inscripción antes de crear el usuario en estado pendiente de pago.
-// TODO: implementar junto con el formulario de registro.
-export async function registrarUsuario(): Promise<never> {
-  throw new Error("No implementado (HU-P01) — prompt posterior.");
+import type { ResultadoAccion } from "@/actions/tipos";
+import { prisma } from "@/lib/db/prisma";
+import {
+  CUPO_MAXIMO,
+  estaAbiertaInscripcion,
+  FECHA_LIMITE_INSCRIPCION_UTC,
+} from "@/lib/validaciones/cupos";
+import { parseTexto } from "@/lib/validaciones/entrada";
+import { formatearEnCot } from "@/lib/time/cot";
+
+// HU-P01 — Autorregistro de participante. Pública (sin sesión): el
+// participante se registra, luego paga y el administrador valida (HU-A02).
+// Todas las reglas se validan en el servidor:
+//   - Fecha límite de inscripción (D.3, reloj del servidor).
+//   - Un cupo por registro — unicidad por correo (criterio provisional,
+//     [COMPLETAR] #1 del PRD).
+//   - Rechazo del registro 51+ (HU-P01): las excepciones las registra el
+//     administrador desde su panel (autorización expresa).
+export async function registrarUsuario(
+  _estadoAnterior: ResultadoAccion,
+  formData: FormData
+): Promise<ResultadoAccion> {
+  if (!estaAbiertaInscripcion()) {
+    return {
+      error:
+        `Las inscripciones cerraron el ${formatearEnCot(FECHA_LIMITE_INSCRIPCION_UTC)} (COT). ` +
+        "No se admiten registros posteriores (D.3).",
+    };
+  }
+
+  const nombre = parseTexto(formData.get("nombre"), { minimo: 3, maximo: 120 });
+  const correoCrudo = parseTexto(formData.get("correo"), {
+    minimo: 5,
+    maximo: 254,
+  });
+  const telefono = parseTexto(formData.get("telefono"), {
+    minimo: 7,
+    maximo: 20,
+  });
+  const documento = parseTexto(formData.get("documento"), {
+    minimo: 5,
+    maximo: 20,
+  });
+
+  if (nombre === null) {
+    return { error: "El nombre completo es obligatorio (mínimo 3 caracteres)." };
+  }
+  const correo = correoCrudo?.toLowerCase() ?? null;
+  if (correo === null || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+    return { error: "Debes indicar un correo válido: es tu medio de acceso (magic link)." };
+  }
+
+  // Un cupo por registro (D.3) — unicidad provisional por correo.
+  const existente = await prisma.usuario.findUnique({ where: { correo } });
+  if (existente) {
+    return {
+      error:
+        "Ya existe un registro con ese correo. Si crees que es un error, contacta al administrador.",
+    };
+  }
+
+  // HU-P01: el sistema rechaza el registro 51 en adelante, salvo autorización
+  // expresa del administrador (quien registra la excepción desde su panel).
+  const registrados = await prisma.usuario.count({
+    where: { rol: { nombre: "participante" } },
+  });
+  if (registrados >= CUPO_MAXIMO) {
+    return {
+      error:
+        `El cupo de ${CUPO_MAXIMO} participantes está completo (D.3). ` +
+        "Contacta al administrador si necesitas una excepción autorizada.",
+    };
+  }
+
+  await prisma.usuario.create({
+    data: {
+      nombre_completo: nombre,
+      correo,
+      telefono,
+      documento_identidad: documento,
+      estado_pago: "pendiente",
+      activo: false,
+      rol: {
+        connectOrCreate: {
+          where: { nombre: "participante" },
+          create: { nombre: "participante" },
+        },
+      },
+      // El registro queda "pendiente de validación de pago" (HU-P01).
+      pagos: { create: { estado: "pendiente" } },
+    },
+  });
+
+  return { exito: true };
 }

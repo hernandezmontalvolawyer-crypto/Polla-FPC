@@ -22,5 +22,20 @@ export async function getParticipanteActual() {
     redirect("/registro");
   }
 
+  // Vínculo perezoso con auth.users de Supabase: en el primer acceso tras el
+  // registro se guarda el id del usuario de autenticación. Best-effort — si
+  // falla (p. ej. colisión de unicidad), la sesión sigue funcionando por
+  // correo.
+  if (!usuario.auth_user_id) {
+    try {
+      await prisma.usuario.update({
+        where: { id: usuario.id },
+        data: { auth_user_id: sesion.id },
+      });
+    } catch {
+      // Ignorado deliberadamente: el vínculo se reintentará en el próximo acceso.
+    }
+  }
+
   return usuario;
 }

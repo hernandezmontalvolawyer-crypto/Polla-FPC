@@ -1,5 +1,6 @@
 import type { CategoriaPuntaje } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { compararFilasTabla } from "./desempate";
 
 export const CATEGORIAS_ORDENADAS: CategoriaPuntaje[] = [
   "campeon",
@@ -18,16 +19,9 @@ export type FilaTabla = {
   timestampPrediccionInicial: Date | null;
 };
 
-// Tabla de posiciones general (HU-P05) con desglose por categoría.
-//
-// Orden (D.6): 1) puntaje total descendente; 2) ante empate, timestamp de
-// envío de la predicción inicial más temprano primero — quien no envió
-// predicción inicial va después de quien sí la envió; 3) [COMPLETAR] #9 del
-// PRD (desempate subsidiario entre participantes sin predicción inicial):
-// pendiente de definición — provisionalmente, id de usuario ascendente
-// (orden de registro) para que el orden sea determinístico.
-//
-// Solo se listan participantes activos (pago validado, D.3).
+// Tabla de posiciones general (HU-P05) con desglose por categoría, ordenada
+// con el comparador puro de ./desempate (D.6). Solo se listan participantes
+// activos (pago validado, D.3).
 export async function obtenerTablaPosiciones(): Promise<FilaTabla[]> {
   const participantes = await prisma.usuario.findMany({
     where: { rol: { nombre: "participante" }, activo: true },
@@ -65,20 +59,7 @@ export async function obtenerTablaPosiciones(): Promise<FilaTabla[]> {
     };
   });
 
-  filas.sort((a, b) => {
-    if (b.total !== a.total) {
-      return b.total - a.total;
-    }
-    // Desempate D.6: timestamp más temprano gana; sin envío va al final.
-    const ta = a.timestampPrediccionInicial;
-    const tb = b.timestampPrediccionInicial;
-    if (ta !== null && tb !== null && ta.getTime() !== tb.getTime()) {
-      return ta.getTime() - tb.getTime();
-    }
-    if (ta !== null && tb === null) return -1;
-    if (ta === null && tb !== null) return 1;
-    return a.usuarioId - b.usuarioId;
-  });
+  filas.sort(compararFilasTabla);
 
   return filas;
 }

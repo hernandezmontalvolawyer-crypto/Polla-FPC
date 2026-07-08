@@ -8,6 +8,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "qa:motor": "tsx --tsconfig tsconfig.json scripts/qa-motor.ts",
+    "qa:e2e": "tsx --tsconfig tsconfig.json scripts/qa-e2e-db.ts",
+    "vercel-build": "prisma generate && prisma migrate deploy && next build",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate:dev": "prisma migrate dev",
@@ -31,6 +34,7 @@
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.2.10",
     "prisma": "^6.19.3",
+    "tsx": "^4.23.0",
     "typescript": "^6.0.3"
   }
 }

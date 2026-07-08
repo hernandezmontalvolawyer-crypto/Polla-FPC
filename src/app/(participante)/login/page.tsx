@@ -1,13 +1,18 @@
-// HU-P02 — Autenticación por magic link (Supabase Auth).
-// TODO: formulario de correo → supabase.auth.signInWithOtp() con redirección
-// a NEXT_PUBLIC_APP_URL (arquitectura, sección (b)).
+import { FormularioLogin } from "@/components/auth/formulario-login";
+import { supabaseConfigurado } from "@/lib/supabase/server";
+
+// HU-P02 — Inicio de sesión por magic link.
 export default function PaginaLogin() {
   return (
     <main>
       <h1>Iniciar sesión</h1>
       <p>
-        El acceso será por enlace mágico enviado a tu correo (sin contraseña).
-        Pendiente de implementación (HU-P02).
+        Ingresa el correo con el que te registraste y te enviaremos un enlace
+        de acceso de un solo uso (sin contraseña).
+      </p>
+      <FormularioLogin supabaseConfigurado={supabaseConfigurado()} />
+      <p>
+        ¿Aún no tienes cupo? <a href="/registro">Regístrate aquí</a>.
       </p>
     </main>
   );
