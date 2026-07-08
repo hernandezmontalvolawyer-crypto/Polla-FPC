@@ -5,19 +5,13 @@ import { getParticipanteActual } from "@/lib/auth/participante";
 import { prisma } from "@/lib/db/prisma";
 import { ahoraUtc } from "@/lib/time/cot";
 import { obtenerEstadoPrediccionInicial } from "@/lib/validaciones/cierre-formulario";
+import { parseId } from "@/lib/validaciones/entrada";
 
 // HU-P03 — Envío/edición de la predicción inicial (Campeón, Finalistas y
 // 8 Clasificados a cuadrangulares). Única vía de escritura sobre
 // prediccion_inicial / prediccion_clasificado: toda petición — incluida una
 // llamada directa al endpoint de la Server Action — pasa por estas
 // validaciones en el servidor.
-
-function parseId(valor: FormDataEntryValue | null): number | null {
-  if (typeof valor !== "string" || !/^\d+$/.test(valor)) {
-    return null;
-  }
-  return Number.parseInt(valor, 10);
-}
 
 export async function enviarPrediccionInicial(
   _estadoAnterior: ResultadoAccion,

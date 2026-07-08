@@ -127,6 +127,10 @@ model Equipo {
   predicciones_finalista_2 PrediccionInicial[]     @relation("PrediccionFinalista2")
   predicciones_clasificado PrediccionClasificado[]
   resultados_como_ganador  ResultadoOficial[]      @relation("EquipoGanador")
+  torneos_como_campeon     ResultadoTorneo[]       @relation("CampeonOficial")
+  torneos_como_finalista_1 ResultadoTorneo[]       @relation("Finalista1Oficial")
+  torneos_como_finalista_2 ResultadoTorneo[]       @relation("Finalista2Oficial")
+  clasificaciones_oficiales ClasificadoOficial[]
 
   @@map("equipo")
 }
@@ -314,6 +318,34 @@ model FondoPremios {
   fecha_calculo        DateTime @default(now())
 
   @@map("fondo_premios")
+}
+
+// Hitos oficiales del torneo (HU-A05) — registro singleton (id = 1) donde el
+// administrador marca campeón y finalistas oficiales. Dispara las categorías
+// 1 y 2 del motor de puntuación.
+model ResultadoTorneo {
+  id                    Int      @id @default(1)
+  campeon_equipo_id     Int?
+  finalista_1_equipo_id Int?
+  finalista_2_equipo_id Int?
+  actualizado_en        DateTime @updatedAt
+
+  campeon     Equipo? @relation("CampeonOficial", fields: [campeon_equipo_id], references: [id])
+  finalista_1 Equipo? @relation("Finalista1Oficial", fields: [finalista_1_equipo_id], references: [id])
+  finalista_2 Equipo? @relation("Finalista2Oficial", fields: [finalista_2_equipo_id], references: [id])
+
+  @@map("resultado_torneo")
+}
+
+// Los 8 clasificados oficiales a cuadrangulares (HU-A05, cierre de Fase I).
+// Dispara la categoría 3 del motor de puntuación.
+model ClasificadoOficial {
+  id        Int @id @default(autoincrement())
+  equipo_id Int @unique
+
+  equipo Equipo @relation(fields: [equipo_id], references: [id])
+
+  @@map("clasificado_oficial")
 }
 
 model BitacoraAuditoria {

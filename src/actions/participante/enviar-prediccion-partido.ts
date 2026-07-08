@@ -5,27 +5,12 @@ import { getParticipanteActual } from "@/lib/auth/participante";
 import { prisma } from "@/lib/db/prisma";
 import { ahoraUtc } from "@/lib/time/cot";
 import { obtenerEstadoPrediccionPartido } from "@/lib/validaciones/cierre-formulario";
+import { parseGoles, parseId } from "@/lib/validaciones/entrada";
 
 // HU-P04 — Envío/edición de la predicción de un partido (marcador exacto y
 // goleador; el "ganador/empate" de la categoría 6 se deriva del marcador
 // predicho). Única vía de escritura sobre prediccion_partido: toda petición
 // pasa por estas validaciones en el servidor.
-
-function parseId(valor: FormDataEntryValue | null): number | null {
-  if (typeof valor !== "string" || !/^\d+$/.test(valor)) {
-    return null;
-  }
-  return Number.parseInt(valor, 10);
-}
-
-// Goles: entero 0–99. El límite superior es una cota de sanidad de entrada,
-// no una regla de negocio.
-function parseGoles(valor: FormDataEntryValue | null): number | null {
-  if (typeof valor !== "string" || !/^\d{1,2}$/.test(valor)) {
-    return null;
-  }
-  return Number.parseInt(valor, 10);
-}
 
 export async function enviarPrediccionPartido(
   _estadoAnterior: ResultadoAccion,

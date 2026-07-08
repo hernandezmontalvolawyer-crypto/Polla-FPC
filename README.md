@@ -139,8 +139,15 @@ bloqueo temporal server-side (D.1/D.2: cierre 24 h antes de la Fecha 1 y 1 h
 antes de cada partido, siempre con el reloj del servidor) y validaciones de
 integridad (D.4, nómina del goleador).
 
-Pendiente para prompts posteriores: registro (HU-P01), login por magic link
-(HU-P02), panel administrativo (calendario, resultados, pagos), motor de
-puntuación, tabla de posiciones y RLS. Los puntos `[COMPLETAR]` aún abiertos
-del PRD están señalados con comentarios en el código donde condicionan cada
-módulo.
+También implementado: el **panel administrativo y el motor de puntuación** —
+ingreso manual de resultados oficiales con goleadores/autogoles y clasificado
+de llave (HU-A04), hitos del torneo que disparan las categorías 1–3 (HU-A05),
+tabla de posiciones pública con desglose por categoría y desempate D.6
+(HU-P05), bitácora de auditoría con valor anterior/nuevo (HU-A07), y gestión
+de inscripciones, pagos y fondo de premios 90/10 + 50/30/20 (HU-A02, HU-A06).
+El recálculo de puntajes es determinístico e idempotente.
+
+Pendiente para prompts posteriores: autorregistro (HU-P01), login por magic
+link (HU-P02), gestión del calendario (HU-A03) y RLS. Los puntos
+`[COMPLETAR]` aún abiertos del PRD están señalados con comentarios en el
+código donde condicionan cada módulo.
