@@ -1,19 +1,25 @@
+import Link from "next/link";
 import { FormularioLogin } from "@/components/auth/formulario-login";
 import { supabaseConfigurado } from "@/lib/supabase/server";
 
-// HU-P02 — Inicio de sesión por magic link.
+// HU-P02 - Inicio de sesion por magic link.
 export default function PaginaLogin() {
   return (
     <main>
-      <h1>Iniciar sesión</h1>
-      <p>
-        Ingresa el correo con el que te registraste y te enviaremos un enlace
-        de acceso de un solo uso (sin contraseña).
-      </p>
-      <FormularioLogin supabaseConfigurado={supabaseConfigurado()} />
-      <p>
-        ¿Aún no tienes cupo? <a href="/registro">Regístrate aquí</a>.
-      </p>
+      <header className="page-header">
+        <p className="eyebrow">Acceso seguro</p>
+        <h1>Iniciar sesion</h1>
+        <p>
+          Ingresa el correo registrado y recibe un enlace de acceso de un solo
+          uso. No necesitas administrar contrasenas.
+        </p>
+      </header>
+      <section className="panel">
+        <FormularioLogin supabaseConfigurado={supabaseConfigurado()} />
+        <p>
+          Aun no tienes cupo? <Link href="/registro">Registrate aqui</Link>.
+        </p>
+      </section>
     </main>
   );
 }

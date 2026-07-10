@@ -4,9 +4,7 @@ import {
 } from "@/components/admin/formulario-fases";
 import { prisma } from "@/lib/db/prisma";
 
-// HU-A05 — Marcación de hitos oficiales del torneo: 8 clasificados (cierre
-// Fase I → categoría 3), finalistas y campeón (cierre Final → categorías 1 y
-// 2). Cada guardado recalcula de forma idempotente y queda en la bitácora.
+// HU-A05 - Marcacion de hitos oficiales del torneo.
 export default async function PaginaAdminFases() {
   const [equipos, clasificados, hitos] = await Promise.all([
     prisma.equipo.findMany({ orderBy: { nombre: "asc" } }),
@@ -21,44 +19,60 @@ export default async function PaginaAdminFases() {
 
   return (
     <main>
-      <h1>Fases del torneo — hitos oficiales</h1>
+      <header className="page-header">
+        <p className="eyebrow">Hitos oficiales</p>
+        <h1>Fases del torneo</h1>
+        <p>
+          Marca clasificados, finalistas y campeon para recalcular categorias de
+          largo plazo.
+        </p>
+      </header>
 
-      <section>
-        <h2>Estado actual</h2>
-        <ul>
-          <li>
-            Clasificados oficiales:{" "}
+      <section className="grid-cards">
+        <article className="card">
+          <h3>Clasificados oficiales</h3>
+          <p>
             {clasificados.length === 8
               ? clasificados.map((c) => c.equipo.nombre).join(", ")
-              : "sin marcar"}
-          </li>
-          <li>
-            Finalistas oficiales:{" "}
+              : "Sin marcar"}
+          </p>
+        </article>
+        <article className="card">
+          <h3>Finalistas oficiales</h3>
+          <p>
             {hitos?.finalista_1 && hitos.finalista_2
               ? `${hitos.finalista_1.nombre} y ${hitos.finalista_2.nombre}`
-              : "sin marcar"}
-          </li>
-          <li>Campeón oficial: {hitos?.campeon?.nombre ?? "sin marcar"}</li>
-        </ul>
+              : "Sin marcar"}
+          </p>
+        </article>
+        <article className="card">
+          <h3>Campeon oficial</h3>
+          <p>{hitos?.campeon?.nombre ?? "Sin marcar"}</p>
+        </article>
       </section>
 
       {equipos.length === 0 ? (
-        <p>No hay equipos cargados todavía.</p>
+        <section className="panel">
+          <p>No hay equipos cargados todavia.</p>
+        </section>
       ) : (
         <>
-          <FormularioClasificados
-            equipos={opcionesEquipo}
-            clasificadosActuales={clasificados.map((c) => c.equipo_id)}
-          />
-          <hr />
-          <FormularioFinal
-            equipos={opcionesEquipo}
-            actual={{
-              campeonId: hitos?.campeon_equipo_id ?? null,
-              finalista1Id: hitos?.finalista_1_equipo_id ?? null,
-              finalista2Id: hitos?.finalista_2_equipo_id ?? null,
-            }}
-          />
+          <section className="panel">
+            <FormularioClasificados
+              equipos={opcionesEquipo}
+              clasificadosActuales={clasificados.map((c) => c.equipo_id)}
+            />
+          </section>
+          <section className="panel">
+            <FormularioFinal
+              equipos={opcionesEquipo}
+              actual={{
+                campeonId: hitos?.campeon_equipo_id ?? null,
+                finalista1Id: hitos?.finalista_1_equipo_id ?? null,
+                finalista2Id: hitos?.finalista_2_equipo_id ?? null,
+              }}
+            />
+          </section>
         </>
       )}
     </main>

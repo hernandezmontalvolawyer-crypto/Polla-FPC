@@ -4,9 +4,6 @@ import { prisma } from "@/lib/db/prisma";
 import { formatearEnCot } from "@/lib/time/cot";
 import { obtenerEstadoPrediccionInicial } from "@/lib/validaciones/cierre-formulario";
 
-// HU-P03 — Predicción inicial. El estado abierto/cerrado se evalúa en el
-// servidor en cada petición (por eso force-dynamic): la página nunca sirve
-// una versión cacheada con el formulario abierto después del cierre.
 export const dynamic = "force-dynamic";
 
 export default async function PaginaPrediccionInicial() {
@@ -27,44 +24,52 @@ export default async function PaginaPrediccionInicial() {
   ]);
 
   const resumenEnviado = prediccion?.estado === "enviada" && (
-    <section>
-      <h2>Tu predicción enviada</h2>
+    <section className="panel">
+      <h2>Tu prediccion enviada</h2>
       <p>
         Enviada el{" "}
         <strong>
           {prediccion.timestamp_envio
             ? `${formatearEnCot(prediccion.timestamp_envio)} COT`
-            : "—"}
+            : "-"}
         </strong>{" "}
-        (este timestamp es tu criterio de desempate, D.6).
+        como criterio de desempate.
       </p>
-      <ul>
-        <li>Campeón: {prediccion.campeon?.nombre ?? "—"}</li>
-        <li>
-          Finalistas: {prediccion.finalista_1?.nombre ?? "—"} y{" "}
-          {prediccion.finalista_2?.nombre ?? "—"}
-        </li>
-        <li>
-          Clasificados:{" "}
-          {prediccion.clasificados.map((c) => c.equipo.nombre).join(", ")}
-        </li>
-      </ul>
+      <div className="grid-cards">
+        <article className="card">
+          <h3>Campeon</h3>
+          <p>{prediccion.campeon?.nombre ?? "-"}</p>
+        </article>
+        <article className="card">
+          <h3>Finalistas</h3>
+          <p>
+            {prediccion.finalista_1?.nombre ?? "-"} y{" "}
+            {prediccion.finalista_2?.nombre ?? "-"}
+          </p>
+        </article>
+        <article className="card">
+          <h3>Clasificados</h3>
+          <p>{prediccion.clasificados.map((c) => c.equipo.nombre).join(", ")}</p>
+        </article>
+      </div>
     </section>
   );
 
   if (!estadoCierre.abierto) {
     return (
       <main>
-        <h1>Predicción inicial</h1>
+        <header className="page-header">
+          <p className="eyebrow">Prediccion inicial</p>
+          <h1>Prediccion inicial</h1>
+        </header>
         <p role="alert">{estadoCierre.motivo}</p>
         {resumenEnviado || (
-          <p>
-            No enviaste predicción inicial
-            {estadoCierre.cierre
-              ? ": quedas con 0 puntos en las categorías 1, 2 y 3 (HU-P03)"
-              : ""}
-            .
-          </p>
+          <section className="panel">
+            <p>
+              No enviaste prediccion inicial: quedas con 0 puntos en las
+              categorias de largo plazo.
+            </p>
+          </section>
         )}
       </main>
     );
@@ -72,29 +77,33 @@ export default async function PaginaPrediccionInicial() {
 
   return (
     <main>
-      <h1>Predicción inicial</h1>
-      <p>
-        Formulario abierto hasta el{" "}
-        <strong>{formatearEnCot(estadoCierre.cierre)} COT</strong> (24 horas
-        antes del inicio de la Fecha 1). El cierre se calcula con la hora del
-        servidor: cambiar la hora de tu dispositivo no lo altera.
-      </p>
+      <header className="page-header">
+        <p className="eyebrow">Categorias 1, 2 y 3</p>
+        <h1>Prediccion inicial</h1>
+        <p>
+          Formulario abierto hasta el{" "}
+          <strong>{formatearEnCot(estadoCierre.cierre)} COT</strong>. El cierre
+          se calcula con la hora del servidor.
+        </p>
+      </header>
       {resumenEnviado}
-      <FormularioPrediccionInicial
-        equipos={equipos.map((e) => ({ id: e.id, nombre: e.nombre }))}
-        prediccionActual={
-          prediccion
-            ? {
-                campeonId: prediccion.campeon_equipo_id,
-                finalista1Id: prediccion.finalista_1_equipo_id,
-                finalista2Id: prediccion.finalista_2_equipo_id,
-                clasificadosIds: prediccion.clasificados.map(
-                  (c) => c.equipo_id
-                ),
-              }
-            : null
-        }
-      />
+      <section className="panel">
+        <FormularioPrediccionInicial
+          equipos={equipos.map((e) => ({ id: e.id, nombre: e.nombre }))}
+          prediccionActual={
+            prediccion
+              ? {
+                  campeonId: prediccion.campeon_equipo_id,
+                  finalista1Id: prediccion.finalista_1_equipo_id,
+                  finalista2Id: prediccion.finalista_2_equipo_id,
+                  clasificadosIds: prediccion.clasificados.map(
+                    (c) => c.equipo_id
+                  ),
+                }
+              : null
+          }
+        />
+      </section>
     </main>
   );
 }

@@ -1,5 +1,4 @@
-// HU-A04 — Ingreso manual del resultado oficial de un partido.
-// Al guardar se dispara el cálculo de puntajes (categorías 5, 6 y 7).
+// HU-A04 - Ingreso manual del resultado oficial de un partido.
 export default async function PaginaAdminResultado({
   params,
 }: {
@@ -8,8 +7,17 @@ export default async function PaginaAdminResultado({
   const { partidoId } = await params;
   return (
     <main>
-      <h1>Resultado oficial — partido {partidoId}</h1>
-      <p>Pendiente de implementación (HU-A04).</p>
+      <header className="page-header">
+        <p className="eyebrow">Resultado oficial</p>
+        <h1>Partido {partidoId}</h1>
+        <p>
+          Al guardar un resultado se recalculan los puntajes y se registra la
+          auditoria correspondiente.
+        </p>
+      </header>
+      <section className="panel">
+        <p role="status">Formulario pendiente de implementacion.</p>
+      </section>
     </main>
   );
 }

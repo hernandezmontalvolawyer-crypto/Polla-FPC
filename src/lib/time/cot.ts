@@ -1,4 +1,4 @@
-import { formatInTimeZone } from "date-fns-tz";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 
 // Fuente de verdad temporal del sistema (regla D.1 del PRD, sección (e) de la
 // arquitectura): los timestamps se almacenan y comparan en UTC; la conversión
@@ -43,6 +43,21 @@ export function estaAbiertaPrediccionInicial(
   cierrePrediccionInicial: Date
 ): boolean {
   return ahoraUtc() < cierrePrediccionInicial;
+}
+
+// Interpreta el valor de un <input type="datetime-local"> (yyyy-MM-ddTHH:mm)
+// como hora Colombia y lo convierte a UTC para almacenamiento (HU-A03).
+export function parsearFechaHoraCot(
+  valor: FormDataEntryValue | null
+): Date | null {
+  if (
+    typeof valor !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(valor)
+  ) {
+    return null;
+  }
+  const fecha = fromZonedTime(valor, ZONA_HORARIA_COT);
+  return Number.isNaN(fecha.getTime()) ? null : fecha;
 }
 
 // Formatea un timestamp UTC en hora Colombia, solo para presentación.

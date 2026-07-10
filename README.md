@@ -157,7 +157,12 @@ Documentación operativa en `docs/`: [manual del administrador](docs/manual-admi
 [manual del participante](docs/manual-participante.md),
 [guía de despliegue](docs/despliegue.md) y [script RLS](docs/sql/habilitar-rls.sql).
 
-Pendiente: gestión del calendario desde el panel (HU-A03 — por ahora se carga
-vía Prisma Studio/Supabase) y la verificación post-despliegue P1–P4 del
-checklist. Los puntos `[COMPLETAR]` aún abiertos del PRD están señalados con
-comentarios en el código.
+También implementado: la **gestión del calendario desde el panel (HU-A03)** —
+programación de los 27 partidos del fixture (fase, jornada, grupo, equipos y
+hora Colombia), reprogramación de aplazamientos con recálculo server-side del
+cierre de predicciones (inicio − 1 h) y eliminación segura (solo partidos sin
+predicciones, puntajes ni resultado), todo con bitácora de auditoría.
+
+Pendiente: la verificación post-despliegue P1–P4 del checklist. Los puntos
+`[COMPLETAR]` aún abiertos del PRD están señalados con comentarios en el
+código.

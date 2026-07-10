@@ -18,9 +18,7 @@ type Props = {
 
 const estadoInicial: ResultadoAccion = {};
 
-// Formulario HU-P03. Los atributos `required` y la selección limitada son
-// cortesía de UX sin valor de seguridad: la validación vinculante (cierre a
-// 24 h de la Fecha 1, integridad D.4) ocurre en la Server Action.
+// Formulario HU-P03. La validacion vinculante ocurre en la Server Action.
 export function FormularioPrediccionInicial({
   equipos,
   prediccionActual,
@@ -33,14 +31,14 @@ export function FormularioPrediccionInicial({
   return (
     <form action={accion}>
       <fieldset>
-        <legend>Campeón (25 puntos)</legend>
+        <legend>Campeon (25 puntos)</legend>
         <select
           name="campeon"
           required
           defaultValue={prediccionActual?.campeonId ?? ""}
         >
           <option value="" disabled>
-            — Selecciona el campeón —
+            Selecciona el campeon
           </option>
           {equipos.map((equipo) => (
             <option key={equipo.id} value={equipo.id}>
@@ -51,68 +49,77 @@ export function FormularioPrediccionInicial({
       </fieldset>
 
       <fieldset>
-        <legend>Finalistas (20 puntos — par exacto, sin orden)</legend>
-        <select
-          name="finalista_1"
-          required
-          defaultValue={prediccionActual?.finalista1Id ?? ""}
-        >
-          <option value="" disabled>
-            — Finalista 1 —
-          </option>
-          {equipos.map((equipo) => (
-            <option key={equipo.id} value={equipo.id}>
-              {equipo.nombre}
-            </option>
-          ))}
-        </select>
-        <select
-          name="finalista_2"
-          required
-          defaultValue={prediccionActual?.finalista2Id ?? ""}
-        >
-          <option value="" disabled>
-            — Finalista 2 —
-          </option>
-          {equipos.map((equipo) => (
-            <option key={equipo.id} value={equipo.id}>
-              {equipo.nombre}
-            </option>
-          ))}
-        </select>
-      </fieldset>
-
-      <fieldset>
-        <legend>
-          Clasificados a cuadrangulares (10 puntos por acierto — marca
-          exactamente 8)
-        </legend>
-        {equipos.map((equipo) => (
-          <label key={equipo.id} style={{ display: "block" }}>
-            <input
-              type="checkbox"
-              name="clasificados"
-              value={equipo.id}
-              defaultChecked={
-                prediccionActual?.clasificadosIds.includes(equipo.id) ?? false
-              }
-            />{" "}
-            {equipo.nombre}
+        <legend>Finalistas (20 puntos - par exacto, sin orden)</legend>
+        <div className="form-row">
+          <label>
+            Finalista 1
+            <select
+              name="finalista_1"
+              required
+              defaultValue={prediccionActual?.finalista1Id ?? ""}
+            >
+              <option value="" disabled>
+                Selecciona finalista
+              </option>
+              {equipos.map((equipo) => (
+                <option key={equipo.id} value={equipo.id}>
+                  {equipo.nombre}
+                </option>
+              ))}
+            </select>
           </label>
-        ))}
+          <label>
+            Finalista 2
+            <select
+              name="finalista_2"
+              required
+              defaultValue={prediccionActual?.finalista2Id ?? ""}
+            >
+              <option value="" disabled>
+                Selecciona finalista
+              </option>
+              {equipos.map((equipo) => (
+                <option key={equipo.id} value={equipo.id}>
+                  {equipo.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </fieldset>
 
-      {estado.error && <p role="alert">⚠ {estado.error}</p>}
+      <fieldset>
+        <legend>Clasificados a cuadrangulares (marca exactamente 8)</legend>
+        <div className="grid-cards">
+          {equipos.map((equipo) => (
+            <label key={equipo.id}>
+              <span>
+                <input
+                  type="checkbox"
+                  name="clasificados"
+                  value={equipo.id}
+                  defaultChecked={
+                    prediccionActual?.clasificadosIds.includes(equipo.id) ??
+                    false
+                  }
+                />{" "}
+                {equipo.nombre}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {estado.error && <p role="alert">{estado.error}</p>}
       {estado.exito && (
         <p role="status">
-          ✔ Predicción inicial guardada. El timestamp de este envío es tu
-          criterio de desempate; puedes editarla hasta el cierre (cada edición
-          actualiza el timestamp).
+          Prediccion inicial guardada. Puedes editarla hasta el cierre; cada
+          edicion actualiza el timestamp de desempate.
         </p>
       )}
 
       <button type="submit" disabled={pendiente}>
-        {pendiente ? "Guardando…" : "Guardar predicción inicial"}
+        {pendiente ? "Guardando..." : "Guardar prediccion inicial"}
       </button>
     </form>
   );
