@@ -25,8 +25,9 @@ export async function getParticipanteActual() {
   // Vínculo perezoso con auth.users de Supabase: en el primer acceso tras el
   // registro se guarda el id del usuario de autenticación. Best-effort — si
   // falla (p. ej. colisión de unicidad), la sesión sigue funcionando por
-  // correo.
-  if (!usuario.auth_user_id) {
+  // correo. Solo aplica a sesiones Supabase: el id del modo local no es un
+  // UUID de auth.users.
+  if (sesion.origen === "supabase" && !usuario.auth_user_id) {
     try {
       await prisma.usuario.update({
         where: { id: usuario.id },

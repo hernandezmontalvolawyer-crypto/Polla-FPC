@@ -74,6 +74,26 @@ resultados manual por el administrador, motor de puntuación automático de
 | `npm run db:migrate:dev` | Crear/aplicar migraciones en desarrollo |
 | `npm run db:migrate:deploy` | Aplicar migraciones (producción/CI) |
 | `npm run db:studio` | Prisma Studio (explorador de datos) |
+| `npm run admin:promover` | Asigna el rol `administrador` en BD a los correos de `ADMIN_EMAILS` |
+
+## Modo de autenticación local (desarrollo sin Supabase)
+
+Para trabajar en local sin un proyecto Supabase, el login por magic link se
+sustituye por un acceso directo con correo registrado y cookie de sesión
+firmada (HMAC-SHA256). Se activa definiendo en `.env`:
+
+```bash
+AUTH_MODO_LOCAL="1"
+AUTH_MODO_LOCAL_SECRETO="<64 caracteres hex — ver .env.example>"
+ADMIN_EMAILS="tu@correo.com"
+```
+
+y ejecutando `npm run admin:promover` (crea/actualiza los usuarios de
+`ADMIN_EMAILS` con rol `administrador`). Defensa en profundidad: el modo solo
+opera si no hay credenciales de Supabase y nunca en Vercel; los guards de
+administrador (lista + rol en BD) aplican igual en ambos modos. **Nunca
+definir estas variables en producción.** Nota: `npm run qa:e2e` limpia la BD
+de QA — vuelve a ejecutar `admin:promover` después.
 
 ## Configuración de Supabase Auth (manual, una sola vez)
 
@@ -87,9 +107,10 @@ En el panel de Supabase:
    de correos/hora, insuficiente para la ventana de registro previa al
    23 de julio de 2026.
 4. **Primer administrador:** registrar su correo en `ADMIN_EMAILS` y, tras la
-   primera migración, actualizar su `rol_id` al rol `administrador`
-   directamente en el editor de tablas de Supabase. Por diseño no existe
-   autoasignación de rol administrador dentro de la aplicación.
+   primera migración, ejecutar `npm run admin:promover` (o actualizar su
+   `rol_id` al rol `administrador` en el editor de tablas de Supabase). Por
+   diseño no existe autoasignación de rol administrador dentro de la
+   aplicación.
 
 ## Despliegue en Vercel
 

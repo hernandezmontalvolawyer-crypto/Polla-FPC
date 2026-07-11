@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotonCerrarSesion } from "@/components/auth/boton-cerrar-sesion";
 import { requireAdmin } from "@/lib/auth/guards";
 
 // El guard consulta sesion y base de datos en cada peticion.
@@ -31,6 +32,7 @@ export default async function LayoutAdmin({
             <Link href="/admin/fases">Fases</Link>
             <Link href="/admin/fondo-premios">Premios</Link>
             <Link href="/admin/auditoria">Auditoria</Link>
+            <BotonCerrarSesion />
           </nav>
         </div>
       </header>

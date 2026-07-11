@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotonCerrarSesion } from "@/components/auth/boton-cerrar-sesion";
 
 // Grupo de rutas del participante. Login y registro permanecen accesibles sin
 // sesion; las paginas privadas aplican sus guards propios.
@@ -23,6 +24,7 @@ export default function LayoutParticipante({
             <Link href="/prediccion-inicial">Inicial</Link>
             <Link href="/partidos">Partidos</Link>
             <Link href="/mi-historial">Historial</Link>
+            <BotonCerrarSesion />
           </nav>
         </div>
       </header>

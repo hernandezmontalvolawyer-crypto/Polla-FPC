@@ -1,14 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
+import { iniciarSesionLocal } from "@/actions/participante/iniciar-sesion-local";
+import type { ResultadoAccion } from "@/actions/tipos";
 import { crearClienteSupabaseNavegador } from "@/lib/supabase/client";
 
 type Props = {
   supabaseConfigurado: boolean;
+  modoLocal: boolean;
 };
 
+const estadoInicialLocal: ResultadoAccion = {};
+
+// HU-P02 (modo local) - Acceso directo con correo registrado, sin magic link.
+// El servidor valida el correo contra la tabla `usuario` y emite una cookie
+// de sesion firmada.
+function FormularioLoginLocal() {
+  const [estado, accion, pendiente] = useActionState(
+    iniciarSesionLocal,
+    estadoInicialLocal
+  );
+
+  return (
+    <form action={accion}>
+      <label>
+        Correo registrado
+        <input
+          type="email"
+          name="correo"
+          required
+          placeholder="tu@correo.com"
+        />
+      </label>
+      <button type="submit" disabled={pendiente}>
+        {pendiente ? "Ingresando..." : "Ingresar"}
+      </button>
+      {estado.error && <p role="alert">{estado.error}</p>}
+      <p className="eyebrow">Modo de acceso local (sin correo de enlace)</p>
+    </form>
+  );
+}
+
 // HU-P02 - Autenticacion por magic link (Supabase Auth).
-export function FormularioLogin({ supabaseConfigurado }: Props) {
+export function FormularioLogin({ supabaseConfigurado, modoLocal }: Props) {
   const [correo, setCorreo] = useState("");
   const [estado, setEstado] = useState<
     "inicial" | "enviando" | "enviado" | "error"
@@ -39,6 +73,9 @@ export function FormularioLogin({ supabaseConfigurado }: Props) {
   }
 
   if (!supabaseConfigurado) {
+    if (modoLocal) {
+      return <FormularioLoginLocal />;
+    }
     return (
       <p role="alert">
         La autenticacion aun no esta configurada en este entorno: faltan las
