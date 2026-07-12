@@ -17,6 +17,9 @@ export type FilaTabla = {
   puntos: Record<CategoriaPuntaje, number>;
   total: number;
   timestampPrediccionInicial: Date | null;
+  // Desempate subsidiario D.6 (#9): más aciertos de marcador exacto (los
+  // puntos de la categoría 5 son proporcionales a los aciertos).
+  puntosResultadoExacto: number;
 };
 
 // Tabla de posiciones general (HU-P05) con desglose por categoría, ordenada
@@ -56,6 +59,7 @@ export async function obtenerTablaPosiciones(): Promise<FilaTabla[]> {
         usuario.prediccion_inicial?.estado === "enviada"
           ? usuario.prediccion_inicial.timestamp_envio
           : null,
+      puntosResultadoExacto: puntos.resultado_exacto,
     };
   });
 

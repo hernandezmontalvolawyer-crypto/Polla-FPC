@@ -5,8 +5,9 @@ import { prisma } from "@/lib/db/prisma";
 // Resuelve el registro `usuario` del participante autenticado. La sesión de
 // Supabase (magic link) identifica por correo; el correo se almacena en
 // minúsculas en `usuario.correo` (HU-P01).
-// TODO [COMPLETAR] #3 del PRD: definir si un usuario con pago pendiente de
-// validación tiene acceso de solo lectura o bloqueo total. Hoy no se bloquea.
+// [COMPLETAR] #3 del PRD — decisión confirmada 2026-07-11: un usuario con
+// pago pendiente de validación NO se bloquea (puede predecir mientras el
+// administrador valida; solo los activos aparecen en la tabla, D.3).
 export async function getParticipanteActual() {
   const sesion = await requireParticipante();
   const correo = sesion.email?.toLowerCase();

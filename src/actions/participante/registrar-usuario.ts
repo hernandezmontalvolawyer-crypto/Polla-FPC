@@ -14,8 +14,8 @@ import { formatearEnCot } from "@/lib/time/cot";
 // participante se registra, luego paga y el administrador valida (HU-A02).
 // Todas las reglas se validan en el servidor:
 //   - Fecha límite de inscripción (D.3, reloj del servidor).
-//   - Un cupo por registro — unicidad por correo (criterio provisional,
-//     [COMPLETAR] #1 del PRD).
+//   - Un cupo por registro — unicidad por correo ([COMPLETAR] #1 del PRD,
+//     criterio confirmado 2026-07-11).
 //   - Rechazo del registro 51+ (HU-P01): las excepciones las registra el
 //     administrador desde su panel (autorización expresa).
 export async function registrarUsuario(

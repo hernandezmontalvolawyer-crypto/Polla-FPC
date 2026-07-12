@@ -10,7 +10,7 @@ export const PUNTOS_GANADOR = 3;
 // "ganador" es el equipo que CLASIFICA según el reglamento de la llave
 // (penales/prórroga incluidos), registrado por el administrador en
 // resultado_oficial.equipo_ganador_id — no necesariamente el ganador del
-// partido individual. Resolución provisional de [COMPLETAR] #8 del PRD: el
+// partido individual. Resolución confirmada 2026-07-11 ([COMPLETAR] #8 del PRD): el
 // clasificado se registra a nivel de partido (en el partido que define la
 // llave); si se decide modelarlo a nivel de llave, este módulo es el único
 // punto a ajustar.

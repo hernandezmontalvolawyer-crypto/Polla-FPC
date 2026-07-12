@@ -77,9 +77,25 @@ export async function enviarPrediccionInicial(
     return { error: "La selección incluye equipos inexistentes." };
   }
 
-  // Nota [COMPLETAR] #4 del PRD: no se exige coherencia interna entre
-  // campeón, finalistas y clasificados (p. ej. que el campeón esté entre los
-  // finalistas). Si se decide exigirla, esta es la sección donde agregarla.
+  // ── Coherencia interna ([COMPLETAR] #4, decisión confirmada 2026-07-11) ──
+  // La predicción debe ser internamente coherente o se invalida: el campeón
+  // predicho debe ser uno de los dos finalistas predichos, y ambos finalistas
+  // deben estar entre los 8 clasificados predichos.
+  if (campeonId !== finalista1Id && campeonId !== finalista2Id) {
+    return {
+      error:
+        "Predicción incoherente: tu campeón debe ser uno de tus dos finalistas.",
+    };
+  }
+  if (
+    !clasificadosUnicos.has(finalista1Id) ||
+    !clasificadosUnicos.has(finalista2Id)
+  ) {
+    return {
+      error:
+        "Predicción incoherente: tus dos finalistas deben estar entre tus 8 clasificados a cuadrangulares.",
+    };
+  }
 
   // ── Escritura atómica + timestamp de desempate ───────────────────────────
   // El timestamp de envío se registra con el reloj del servidor (UTC, con

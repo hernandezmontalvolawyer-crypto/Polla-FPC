@@ -184,6 +184,11 @@ hora Colombia), reprogramación de aplazamientos con recálculo server-side del
 cierre de predicciones (inicio − 1 h) y eliminación segura (solo partidos sin
 predicciones, puntajes ni resultado), todo con bitácora de auditoría.
 
-Pendiente: la verificación post-despliegue P1–P4 del checklist. Los puntos
-`[COMPLETAR]` aún abiertos del PRD están señalados con comentarios en el
-código.
+Los puntos `[COMPLETAR]` del PRD quedaron decididos el 2026-07-11 (señalados
+en comentarios del código): unicidad por correo (#1), sin bloqueo con pago
+pendiente (#3), coherencia interna obligatoria de la predicción inicial (#4),
+cierre de inscripciones 23-jul 23:59:59 COT (#6), clasificado de llave a
+nivel de partido (#8) y desempate subsidiario por más aciertos de marcador
+exacto (#9).
+
+Pendiente: la verificación post-despliegue P1–P4 del checklist.

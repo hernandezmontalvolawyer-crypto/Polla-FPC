@@ -39,7 +39,8 @@ export default async function PaginaTablaPosiciones() {
         <h1>Tabla de posiciones</h1>
         <p>
           Clasificacion general con desglose por categoria. Los empates se
-          resuelven por el envio mas temprano de la prediccion inicial.
+          resuelven por el envio mas temprano de la prediccion inicial y, si
+          persisten, por mas aciertos de marcador exacto.
         </p>
       </header>
 

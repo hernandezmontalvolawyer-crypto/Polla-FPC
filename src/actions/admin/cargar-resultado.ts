@@ -129,7 +129,7 @@ export async function cargarResultado(
   //   elige, evitando inconsistencias marcador/ganador.
   // - Fase II/III: el administrador puede marcar el equipo que CLASIFICA según
   //   el reglamento de la llave (penales/prórroga) aunque el partido haya
-  //   terminado empatado — resolución provisional de [COMPLETAR] #8 del PRD.
+  //   terminado empatado — resolución confirmada 2026-07-11 ([COMPLETAR] #8 del PRD).
   //   Si no lo marca, se deriva del marcador.
   const signo = signoDeMarcador({ golesLocal, golesVisitante });
   const ganadorDerivado =

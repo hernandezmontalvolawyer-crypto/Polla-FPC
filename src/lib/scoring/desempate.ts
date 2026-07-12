@@ -3,14 +3,17 @@
 //
 // Orden: 1) total descendente; 2) ante empate, timestamp de envío de la
 // predicción inicial más temprano primero — quien no envió va después de
-// quien sí envió; 3) desempate subsidiario ([COMPLETAR] #9 del PRD,
-// pendiente de definición): provisionalmente id de usuario ascendente
-// (orden de registro) para que el resultado sea determinístico.
+// quien sí envió; 3) desempate subsidiario ([COMPLETAR] #9, decisión
+// confirmada 2026-07-11): más aciertos de marcador exacto primero. Los
+// puntos de la categoría 5 son proporcionales a los aciertos (5 pts por
+// acierto), así que comparar puntos equivale a comparar aciertos;
+// 4) último recurso para determinismo: id de usuario ascendente.
 
 export type FilaOrdenable = {
   usuarioId: number;
   total: number;
   timestampPrediccionInicial: Date | null;
+  puntosResultadoExacto: number;
 };
 
 export function compararFilasTabla(a: FilaOrdenable, b: FilaOrdenable): number {
@@ -25,6 +28,10 @@ export function compararFilasTabla(a: FilaOrdenable, b: FilaOrdenable): number {
   }
   if (ta !== null && tb === null) return -1;
   if (ta === null && tb !== null) return 1;
+
+  if (b.puntosResultadoExacto !== a.puntosResultadoExacto) {
+    return b.puntosResultadoExacto - a.puntosResultadoExacto;
+  }
 
   return a.usuarioId - b.usuarioId;
 }

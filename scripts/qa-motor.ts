@@ -155,21 +155,32 @@ prueba("5 de 8 aciertos → 50; 8 de 8 → 80; 0 → 0", () => {
   );
 });
 
-console.log("Desempate D.6 — timestamp de predicción inicial");
+console.log("Desempate D.6 — timestamp, aciertos exactos, id");
 prueba("empate en total: gana el timestamp más temprano; sin envío al final", () => {
   const filas: FilaOrdenable[] = [
-    { usuarioId: 1, total: 10, timestampPrediccionInicial: new Date("2026-07-20T10:00:00Z") },
-    { usuarioId: 2, total: 10, timestampPrediccionInicial: new Date("2026-07-20T09:00:00Z") },
-    { usuarioId: 3, total: 10, timestampPrediccionInicial: null },
-    { usuarioId: 4, total: 12, timestampPrediccionInicial: null },
+    { usuarioId: 1, total: 10, timestampPrediccionInicial: new Date("2026-07-20T10:00:00Z"), puntosResultadoExacto: 0 },
+    { usuarioId: 2, total: 10, timestampPrediccionInicial: new Date("2026-07-20T09:00:00Z"), puntosResultadoExacto: 0 },
+    { usuarioId: 3, total: 10, timestampPrediccionInicial: null, puntosResultadoExacto: 0 },
+    { usuarioId: 4, total: 12, timestampPrediccionInicial: null, puntosResultadoExacto: 0 },
   ];
   const orden = [...filas].sort(compararFilasTabla).map((f) => f.usuarioId);
   assert.deepEqual(orden, [4, 2, 1, 3]);
 });
-prueba("dos sin predicción inicial: orden determinístico por id", () => {
+prueba("subsidiario (#9): a igual total y timestamp, más aciertos exactos primero", () => {
+  const mismoInstante = new Date("2026-07-20T09:00:00Z");
   const filas: FilaOrdenable[] = [
-    { usuarioId: 9, total: 0, timestampPrediccionInicial: null },
-    { usuarioId: 5, total: 0, timestampPrediccionInicial: null },
+    { usuarioId: 1, total: 20, timestampPrediccionInicial: mismoInstante, puntosResultadoExacto: 5 },
+    { usuarioId: 2, total: 20, timestampPrediccionInicial: mismoInstante, puntosResultadoExacto: 15 },
+    { usuarioId: 3, total: 20, timestampPrediccionInicial: null, puntosResultadoExacto: 25 },
+  ];
+  const orden = [...filas].sort(compararFilasTabla).map((f) => f.usuarioId);
+  // El timestamp sigue mandando sobre los aciertos (3 no envió y va último).
+  assert.deepEqual(orden, [2, 1, 3]);
+});
+prueba("dos sin predicción inicial y sin aciertos: orden determinístico por id", () => {
+  const filas: FilaOrdenable[] = [
+    { usuarioId: 9, total: 0, timestampPrediccionInicial: null, puntosResultadoExacto: 0 },
+    { usuarioId: 5, total: 0, timestampPrediccionInicial: null, puntosResultadoExacto: 0 },
   ];
   const orden = [...filas].sort(compararFilasTabla).map((f) => f.usuarioId);
   assert.deepEqual(orden, [5, 9]);

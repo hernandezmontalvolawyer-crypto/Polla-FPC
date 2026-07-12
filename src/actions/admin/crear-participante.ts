@@ -27,7 +27,7 @@ export async function crearParticipante(formData: FormData): Promise<void> {
     redirect(`/admin/pagos?error=${encodeURIComponent("Correo inválido.")}`);
   }
 
-  // Unicidad por correo (criterio provisional — [COMPLETAR] #1 del PRD).
+  // Unicidad por correo ([COMPLETAR] #1 del PRD, criterio confirmado 2026-07-11).
   const existente = await prisma.usuario.findUnique({ where: { correo } });
   if (existente) {
     redirect(
