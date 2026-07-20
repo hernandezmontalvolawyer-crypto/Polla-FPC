@@ -1,4 +1,46 @@
-# Bitácora de mejoras — línea base de diagnóstico
+# Bitácora de mejoras
+
+## Eslabón 1 — cierre de los hallazgos 1 (fixture) y 3 (autorización de revalidate)
+
+Fecha: **2026-07-20** · Commits base: `1764571`
+
+**Decisión de modelado (responde la pregunta 1 de la línea base):** la polla
+cubre un fixture **seleccionado** de 27 partidos — un partido elegido por
+fecha/jornada de cada fase (19 + 6 + 2) —, no el calendario completo de la
+liga. En Fase II el `grupo` del partido elegido es descriptivo. No se
+persisten composición de grupos ni llaves; el clasificado de llave se sigue
+registrando por partido (pregunta 2 queda abierta y sin cambios).
+
+**Cambios:**
+
+1. `prisma/schema.prisma`: `@@index([fase, jornada])` pasa a
+   `@@unique([fase, jornada])` (migración `20260720150000_unicidad_fase_jornada`).
+   La BD ahora acota el fixture a 27 registros e impide duplicados incluso por
+   acceso directo (cierra el riesgo 2 de integridad).
+2. `src/actions/admin/programar-partido.ts`: chequeo previo con mensaje claro
+   cuando la jornada ya está ocupada y manejo de la carrera vía `P2002`.
+3. `src/lib/auth/guards.ts`: nuevo `getAdminActual()` (sesión + ADMIN_EMAILS +
+   rol `administrador` en BD, sin redirección); `requireAdmin()` lo reutiliza,
+   de modo que el criterio no puede divergir.
+4. `src/app/api/revalidate/route.ts`: usa `getAdminActual()` — ahora exige
+   también el rol de BD (cierra el riesgo 3; responde la pregunta 5: sí).
+
+**Verificación real:** `tsc`, `eslint` y `qa:motor` (19 pruebas) en verde;
+`INSERT` duplicado rechazado por la BD con `partido_fase_jornada_key`;
+formulario de calendario devuelve el error amable ante jornada ocupada y
+programa con éxito una jornada libre (probado en vivo con sesión admin);
+`POST /api/revalidate` responde 401 sin sesión y 200 con sesión admin.
+Nota operativa Windows: `prisma generate` falla con EPERM si `next dev` está
+corriendo (bloquea la DLL del query engine); detener el servidor, generar y
+relanzar.
+
+**Riesgos que permanecen abiertos:** preguntas 2–4, 6 y 7 de la línea base
+(composición de llaves, nóminas, medios de pago, E2E destructiva e
+infraestructura real).
+
+---
+
+# Línea base de diagnóstico
 
 Fecha y hora: **2026-07-19 22:30:35 -05:00**  
 Commit inspeccionado: **f66617b**  

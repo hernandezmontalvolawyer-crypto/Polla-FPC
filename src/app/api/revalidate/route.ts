@@ -1,22 +1,17 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { getUsuarioSesion } from "@/lib/auth/session";
+import { getAdminActual } from "@/lib/auth/guards";
 
 // Endpoint de revalidación manual (respaldo — la vía principal es
 // revalidatePath() dentro de las Server Actions administrativas).
-// Hallazgo QA corregido: antes era invocable sin autenticación. Ahora exige
-// sesión con correo presente en ADMIN_EMAILS; de lo contrario responde 401
+// Autorización unificada con requireAdmin() vía getAdminActual(): sesión,
+// correo en ADMIN_EMAILS y rol `administrador` en la base de datos (cierre
+// del hallazgo #3 de la bitácora: antes no consultaba el rol). Responde 401
 // sin revelar información.
 export async function POST() {
-  const usuarioSesion = await getUsuarioSesion();
+  const admin = await getAdminActual();
 
-  const adminEmails = (process.env.ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-
-  const correo = usuarioSesion?.email?.toLowerCase();
-  if (!correo || !adminEmails.includes(correo)) {
+  if (!admin) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 

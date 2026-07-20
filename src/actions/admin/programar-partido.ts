@@ -1,6 +1,6 @@
 "use server";
 
-import type { Fase, Grupo } from "@prisma/client";
+import { Prisma, type Fase, type Grupo } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import type { ResultadoAccion } from "@/actions/tipos";
 import { registrarEvento } from "@/lib/auditoria/registrar-evento";
@@ -16,8 +16,10 @@ import { parseId } from "@/lib/validaciones/entrada";
 // La fecha/hora se ingresa en hora Colombia y se almacena en UTC (D.1);
 // hora_cierre_predicciones se calcula siempre en el servidor (inicio − 1 h).
 
-// Rango de jornadas por fase (comentario del modelo `partido`):
-// Fase I: fechas 1–19 · Fase II: jornadas 1–6 por grupo · Fase III: ida/vuelta.
+// Rango de jornadas por fase (comentario del modelo `partido`). El fixture
+// de la polla es de 27 partidos seleccionados: un partido por fecha/jornada
+// de cada fase (en Fase II el grupo del partido elegido es descriptivo).
+// La unicidad (fase, jornada) está garantizada además por la base de datos.
 const JORNADAS_POR_FASE: Record<Fase, number> = {
   fase_1: 19,
   fase_2: 6,
@@ -85,38 +87,70 @@ export async function programarPartido(
     return { error: "La selección incluye equipos inexistentes." };
   }
 
-  await prisma.$transaction(async (tx) => {
-    const partido = await tx.partido.create({
-      data: {
-        fase,
-        jornada,
-        grupo,
-        equipo_local_id: equipoLocalId,
-        equipo_visitante_id: equipoVisitanteId,
-        fecha_hora_partido: fechaHoraPartido,
-        hora_cierre_predicciones:
-          calcularHoraCierrePredicciones(fechaHoraPartido),
-      },
-    });
+  // Un partido por fecha/jornada (fixture de 27). El chequeo previo produce
+  // un mensaje claro; la restricción única de la BD cubre la condición de
+  // carrera (el catch de P2002 más abajo).
+  const ocupada = await prisma.partido.findUnique({
+    where: { fase_jornada: { fase, jornada } },
+    select: { id: true },
+  });
+  if (ocupada) {
+    return {
+      error:
+        `Ya existe un partido programado para la jornada ${jornada} de esa fase. ` +
+        "El fixture admite un solo partido por fecha/jornada: reprograma o elimina el existente.",
+    };
+  }
 
-    await registrarEvento(
-      {
-        usuario_admin_id: admin.id,
-        accion: "programar_partido",
-        entidad_afectada: "partido",
-        entidad_id: partido.id,
-        valor_nuevo: {
+  try {
+    await prisma.$transaction(async (tx) => {
+      const partido = await tx.partido.create({
+        data: {
           fase,
           jornada,
           grupo,
           equipo_local_id: equipoLocalId,
           equipo_visitante_id: equipoVisitanteId,
-          fecha_hora_partido: fechaHoraPartido.toISOString(),
+          fecha_hora_partido: fechaHoraPartido,
+          hora_cierre_predicciones:
+            calcularHoraCierrePredicciones(fechaHoraPartido),
         },
-      },
-      tx
-    );
-  });
+      });
+
+      await registrarEvento(
+        {
+          usuario_admin_id: admin.id,
+          accion: "programar_partido",
+          entidad_afectada: "partido",
+          entidad_id: partido.id,
+          valor_nuevo: {
+            fase,
+            jornada,
+            grupo,
+            equipo_local_id: equipoLocalId,
+            equipo_visitante_id: equipoVisitanteId,
+            fecha_hora_partido: fechaHoraPartido.toISOString(),
+          },
+        },
+        tx
+      );
+    });
+  } catch (error) {
+    // Condición de carrera sobre la restricción única (fase, jornada): dos
+    // envíos simultáneos pasan el chequeo previo, pero la BD rechaza el
+    // segundo con P2002.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return {
+        error:
+          `Ya existe un partido programado para la jornada ${jornada} de esa fase. ` +
+          "El fixture admite un solo partido por fecha/jornada.",
+      };
+    }
+    throw error;
+  }
 
   revalidatePath("/partidos");
   revalidatePath("/");

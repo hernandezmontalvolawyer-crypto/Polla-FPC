@@ -27,10 +27,13 @@ enum EstadoPago {
   rechazado
 }
 
+// La polla cubre un fixture SELECCIONADO de 27 partidos (19 + 6 + 2), no el
+// calendario completo de la liga: un partido elegido por fecha/jornada.
+// Decisión confirmada 2026-07-20 al cerrar el hallazgo #1 de la bitácora.
 enum Fase {
-  fase_1 // Todos contra Todos (19 fechas)
-  fase_2 // Cuadrangulares Semifinales (6 fechas, grupos A y B)
-  fase_3 // Final (ida y vuelta)
+  fase_1 // Todos contra Todos: 19 fechas, 1 partido seleccionado por fecha
+  fase_2 // Cuadrangulares: 6 fechas, 1 partido seleccionado por fecha (el grupo del partido elegido es descriptivo)
+  fase_3 // Final (ida y vuelta): 2 partidos
 }
 
 enum Grupo {
@@ -170,9 +173,12 @@ model Partido {
   predicciones     PrediccionPartido[]
   puntajes         Puntaje[]
 
+  // Un solo partido por fecha/jornada de cada fase: acota el fixture a
+  // 19 + 6 + 2 = 27 registros e impide duplicados incluso por acceso
+  // directo a la base de datos (hallazgo #2 de integridad de la bitácora).
+  @@unique([fase, jornada])
   @@index([equipo_local_id])
   @@index([equipo_visitante_id])
-  @@index([fase, jornada])
   @@map("partido")
 }
 
