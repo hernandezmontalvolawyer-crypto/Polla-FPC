@@ -1,0 +1,101 @@
+# Bitácora de mejoras — línea base de diagnóstico
+
+Fecha y hora: **2026-07-19 22:30:35 -05:00**  
+Commit inspeccionado: **f66617b**  
+Alcance: diagnóstico; este eslabón no modifica lógica, esquema ni migraciones.
+
+## 1. Línea base verificada
+
+| Comando ejecutado | Salida resumida real | Resultado |
+| --- | --- | --- |
+| `npm run lint` | `eslint .` terminó sin diagnósticos; `LINT_EXIT=0`. | OK |
+| `npx tsc --noEmit` | Terminó sin salida de errores; `TSC_EXIT=0`. | OK |
+| `npm run qa:motor` | Ejecutó categorías 1–7, desempate D.6, fondo D.7 e inscripción D.3; salida final: `QA MOTOR: 19 pruebas superadas`; `QA_MOTOR_EXIT=0`. | OK |
+| `npm run build` | Next.js 16.2.10 compiló, validó TypeScript, generó las 6 rutas estáticas y enumeró 20 rutas App Router; `BUILD_EXIT=0`. | OK |
+| `npm run qa:e2e` | **Omitido.** `DATABASE_URL` apunta a `localhost/polla_qa`, pero `QA_E2E_CONFIRMAR_BORRADO_LOCAL` no está definida. El script borra y recrea todos los datos de la base de QA, por lo que no está autorizado ejecutarlo sin esa confirmación explícita. | OMITIDO SEGURO |
+
+El lockfile está versionado: `git ls-files package-lock.json` devolvió `package-lock.json`. `npm ls --depth=0 --json` terminó con código 0 y la comprobación contra `package-lock.json` confirmó que las 17 dependencias directas instaladas satisfacen los rangos declarados en `package.json` (incluidos Next 16.2.10, Prisma 6.19.3, React 19.2.7 y TypeScript 6.0.3).
+
+## 2. Mapa del repositorio
+
+| Módulo | Archivos existentes | Estado | Observación verificada |
+| --- | --- | --- | --- |
+| App raíz | `src/app/layout.tsx`, `globals.css`, `error.tsx`, `not-found.tsx` | Completo | Layout global, estilos, recuperación de error y 404. |
+| App pública | `src/app/(publico)/layout.tsx`, `page.tsx`, `reglas/page.tsx`, `premios/page.tsx`, `tabla-posiciones/page.tsx` y sus tres `loading.tsx` | Completo | Inicio, reglas, premios y tabla pública. |
+| App participante | `src/app/(participante)/layout.tsx`, `login/page.tsx`, `registro/page.tsx`, `prediccion-inicial/page.tsx`, `partidos/page.tsx`, `partidos/[partidoId]/page.tsx`, `mi-historial/page.tsx` y cuatro `loading.tsx` | Completo | Flujos de acceso, registro, predicción e historial. |
+| App administración | `src/app/admin/layout.tsx`, `page.tsx`, `calendario/page.tsx`, `resultados/page.tsx`, `resultados/[partidoId]/page.tsx`, `fases/page.tsx`, `pagos/page.tsx`, `fondo-premios/page.tsx`, `auditoria/page.tsx` | Completo | El layout aplica `requireAdmin()` en `src/app/admin/layout.tsx:26`. |
+| Route handlers | `src/app/auth/confirm/route.ts`, `src/app/api/revalidate/route.ts` | Completo con riesgo descrito abajo | Canje de magic link y revalidación manual. |
+| Actions de participante | `cerrar-sesion.ts`, `enviar-prediccion-inicial.ts`, `enviar-prediccion-partido.ts`, `iniciar-sesion-local.ts`, `registrar-usuario.ts`, `tipos.ts` | Completo | Las dos actions de predicción resuelven el usuario actual en servidor; registro y login local son puntos públicos intencionales. |
+| Actions de administración | `autorizar-cupo-extra.ts`, `cargar-resultado.ts`, `crear-participante.ts`, `eliminar-partido.ts`, `marcar-campeon-y-finalistas.ts`, `marcar-clasificados.ts`, `programar-partido.ts`, `reprogramar-partido.ts`, `validar-pago.ts` | Completo | Las nueve invocan `requireAdmin()`. |
+| Librerías de dominio | `src/lib/time/*`, `validaciones/*`, `auth/*`, `supabase/*`, `db/prisma.ts`, `auditoria/registrar-evento.ts`, `presentacion/*` | Completo | Tiempo, acceso, validación, persistencia, presentación y auditoría. |
+| Motor de puntuación | `src/lib/scoring/calcular-puntajes-partido.ts`, `recalcular-puntajes-largo-plazo.ts`, `recalcular-fondo-premios.ts`, `tabla-general.ts`, `desempate.ts`, `tipos.ts` y cinco `categoria-*.ts` | Completo; no modificado | Motor determinístico cubierto parcialmente por `qa:motor`. |
+| Prisma | `prisma/schema.prisma`, dos migraciones SQL y `migration_lock.toml` | Parcial | El esquema contiene pendientes explícitos sobre nómina, medios de pago y modelado de llave. |
+
+### Server Actions y route handlers: guard aplicado
+
+| Punto de entrada | Guard efectivo |
+| --- | --- |
+| `admin/autorizar-cupo-extra`, `cargar-resultado`, `crear-participante`, `eliminar-partido`, `marcar-campeon-y-finalistas`, `marcar-clasificados`, `programar-partido`, `reprogramar-partido`, `validar-pago` | `requireAdmin()` |
+| `participante/enviar-prediccion-inicial`, `enviar-prediccion-partido` | `getParticipanteActual()`; internamente exige `requireParticipante()` y resuelve el usuario por correo de sesión. |
+| `participante/cerrar-sesion` | Ninguno; cierra la sesión actual. |
+| `participante/iniciar-sesion-local` | Ninguno; comprueba que el modo local esté activo y que el correo exista antes de emitir la cookie firmada. |
+| `participante/registrar-usuario` | Ninguno; punto público intencional, con plazo, validación y cupo en servidor. |
+| `GET /auth/confirm` | Ninguno; endpoint público de retorno de magic link; canjea `code` o `token_hash` con Supabase. |
+| `POST /api/revalidate` | `getUsuarioSesion()` y correo incluido en `ADMIN_EMAILS`; no invoca `requireAdmin()`. |
+
+## 3. Ubicación de las reglas críticas
+
+| Regla | Archivo y línea | Forma de cómputo / persistencia |
+| --- | --- | --- |
+| D.1 — reloj de referencia | `src/lib/time/cot.ts:17-20`; `src/lib/validaciones/cierre-formulario.ts:11-17` | `ahoraUtc()` devuelve `new Date()` en servidor. Las validaciones se declaran independientes del reloj y zona del cliente. |
+| D.1 — predicción inicial | `src/lib/validaciones/cierre-formulario.ts:23-60`; `src/lib/time/cot.ts:27-45` | Busca el partido más temprano con `fase_1` y `jornada: 1` (`findFirst`, orden ascendente) y resta `24 * 60 * 60 * 1000`. Sin Fecha 1, el formulario permanece cerrado. |
+| Fuente de “Fecha 1” | `src/lib/validaciones/cierre-formulario.ts:30-33` | Campo `partido.fecha_hora_partido` del primer registro de `fase_1`, `jornada = 1`, ordenado ascendente. |
+| D.2 — cierre por partido | `src/lib/time/cot.ts:10-11,22-25,34-39`; `src/lib/validaciones/cierre-formulario.ts:63-82` | `hora_cierre_predicciones = fecha_hora_partido - 1 h`; la disponibilidad compara `ahoraUtc() < hora_cierre_predicciones`. El campo se persiste en `Partido` (`prisma/schema.prisma:178-180`) al programar (`src/actions/admin/programar-partido.ts:88-99`). |
+| D.3 — inscripción y cupo | `src/lib/validaciones/cupos.ts:5-17`; `src/actions/participante/registrar-usuario.ts:26-30` | Límite de cupo 50. Fecha fija `2026-07-24T04:59:59.999Z`, equivalente a 23-jul-2026 23:59:59 COT. `estaAbiertaInscripcion()` usa `ahoraUtc()` por defecto, no reloj cliente. |
+| D.6 — timestamp de predicción inicial | `prisma/schema.prisma:201-205`; `src/actions/participante/enviar-prediccion-inicial.ts:100-123` | `PrediccionInicial.timestamp_envio` se persiste con `ahoraUtc()` en create y update; cada edición dentro del plazo reemplaza la marca. |
+| D.6 — orden de tabla | `src/lib/scoring/tabla-general.ts:25-68`; `src/lib/scoring/desempate.ts:4-36` | Total desc.; luego timestamp inicial más temprano; ausencia al final; después puntos de resultado exacto; finalmente id ascendente. |
+| Visibilidad de timestamp | `src/app/(participante)/prediccion-inicial/page.tsx:31-38`; `src/app/(participante)/mi-historial/page.tsx:143-148` | Sí: se muestra al propio participante, formateado COT y descrito como criterio de desempate. La tabla pública recibe el timestamp solo para ordenar; no lo renderiza como columna. |
+
+### Modelo de fases y 27 partidos
+
+Hechos verificados:
+
+- `Fase` define `fase_1` (19 fechas), `fase_2` (cuadrangulares con grupos A y B) y `fase_3` (final ida/vuelta) en `prisma/schema.prisma:27-36`.
+- `Partido` guarda `fase`, `jornada` y `grupo` opcional; `grupo` solo aplica a fase II (`prisma/schema.prisma:169-182`; validación en `src/actions/admin/programar-partido.ts:59-65`). No existen entidades para composición de grupos, llaves, relación ida/vuelta ni clasificación derivada entre partidos.
+- El panel declara `19 + 6 + 2 = 27` y espera seis registros **totales** para fase II (`src/app/admin/calendario/page.tsx:11-16`), mientras `programarPartido` acepta jornadas 1–6 por grupo (`src/actions/admin/programar-partido.ts:19-25,59-65`).
+- El esquema solo indexa `[fase, jornada]`; no hay restricción única ni límite de partidos por fase, jornada o grupo (`prisma/schema.prisma:191-193`).
+
+Conclusión: si cada fila `Partido` representa un partido real, el modelo actual **no es compatible de forma completa ni verificable** con dos cuadrangulares semifinales de ida/vuelta seguidos de una final a dos partidos. La cifra de 27 es internamente inconsistente con grupos A/B y seis jornadas por grupo; además el modelo no puede demostrar composición de grupos, fixture completo, llave o clasificación. No se corrige en este eslabón.
+
+## 4. Hallazgos de reconocimiento
+
+### Hechos verificados en código
+
+1. El modo local se activa exclusivamente si se cumplen las tres condiciones de `src/lib/auth/modo-local.ts:19-25`: `AUTH_MODO_LOCAL === "1"`, Supabase no está configurado y `VERCEL` no está definido. Supabase se considera configurado solo cuando existen ambas variables públicas `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` (`src/lib/supabase/server.ts:8-13`).
+2. En modo local, la sesión es una cookie HMAC-SHA256, `httpOnly`, `sameSite: "lax"`, con duración de 30 días (`src/lib/auth/modo-local.ts:16-17,43-52`). El secreto debe tener al menos 32 caracteres (`:27-39`).
+3. `requireAdmin()` exige sesión, inclusión de correo en `ADMIN_EMAILS` y rol `administrador` en la tabla `usuario` (`src/lib/auth/guards.ts:18-52`).
+4. Las fechas de predicción se almacenan en UTC y se convierten a COT solo para presentación (`src/lib/time/cot.ts:3-8,63-69`).
+5. Hay pendientes explícitos en el esquema: fuente/actualización de nómina (`prisma/schema.prisma:143`), medio de pago (`:293`) y modelado definitivo de clasificado de llave (`:239`).
+
+### Hipótesis o información no demostrada por este diagnóstico
+
+1. No se verificó una sesión real de Supabase, SMTP, dominio, RLS ejecutado ni despliegue en Vercel: no hay evidencia de una prueba de infraestructura en esta ejecución.
+2. No se verificó la E2E completa contra `polla_qa`; la ausencia de `QA_E2E_CONFIRMAR_BORRADO_LOCAL` impidió su ejecución segura.
+3. No se comprobó que haya equipos, jugadores, fixture o pagos cargados en la base local; el diagnóstico no consulta ni modifica datos.
+
+## 5. Riesgos detectados que no estaban en el plan de mejoras
+
+1. **Crítico de reglas de torneo:** la discrepancia entre grupos A/B, seis jornadas por grupo y el total de 27 partidos puede producir un fixture incompleto o un cálculo sobre una estructura de torneo distinta a la anunciada.
+2. **Alto de integridad de fixture:** no existen restricciones de BD para impedir partidos duplicados, más de 27 registros, distribución incompleta por grupo ni jornadas inválidas creadas por acceso directo a BD. La action valida rangos, pero no cardinalidades globales.
+3. **Medio de autorización:** `POST /api/revalidate` valida sesión y allowlist de correo, pero no consulta el rol de BD que sí es fuente de verdad en `requireAdmin()` (`src/app/api/revalidate/route.ts:10-24` frente a `src/lib/auth/guards.ts:18-52`). Solo revalida caché, pero el criterio de autorización es inconsistente.
+4. **Medio de pruebas:** el motor tiene 19 pruebas puras y existe una E2E destructiva protegida; la línea base no incluye ejecución E2E ni prueba de magic link, RLS, SMTP o flujos de administrador en infraestructura real.
+
+## 6. Preguntas que debe responder el propietario antes del eslabón 1
+
+1. ¿Cuál es el fixture exacto que debe representar la plataforma: 27 registros totales o todos los partidos reales de dos cuadrangulares de ida/vuelta? Entregar número de partidos esperado por fase, grupo y jornada.
+2. ¿Debe existir composición persistida de los grupos A/B, relación entre partidos de una llave y regla de clasificación por penales/prórroga, o basta con registrar manualmente el clasificado de cada partido?
+3. ¿Cuál es la fuente autorizada, responsable y frecuencia de actualización de equipos y nóminas de jugadores?
+4. ¿Qué medios de pago, evidencia de pago y política de rechazo/reintento se aceptarán?
+5. ¿Debe `POST /api/revalidate` requerir también el rol `administrador` de la base de datos, igual que las Server Actions administrativas?
+6. ¿Autoriza ejecutar `qa:e2e` contra la base local `polla_qa` con la confirmación destructiva, después de validar que no contiene datos que deban conservarse?
+7. Antes de inscripciones reales: ¿quién confirma la configuración de SMTP, RLS, URL de producción, bootstrap del administrador y las verificaciones P1–P4 documentadas?
