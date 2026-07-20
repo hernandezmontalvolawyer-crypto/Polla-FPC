@@ -8,6 +8,11 @@
 --
 -- Si en el futuro se quiere leer datos con la anon key desde el cliente,
 -- se agregarán políticas explícitas por tabla.
+--
+-- Verificación de cobertura (Eslabón 1, 2026-07-20): se comparó cada
+-- @@map(...) de prisma/schema.prisma (16 tablas) contra esta lista. Las 16
+-- ya estaban cubiertas; no faltaba ninguna. Repetir esta comparación si se
+-- agregan modelos nuevos al esquema.
 
 ALTER TABLE public.rol                    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.usuario                ENABLE ROW LEVEL SECURITY;

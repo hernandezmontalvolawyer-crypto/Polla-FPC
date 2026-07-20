@@ -1,6 +1,166 @@
 # Bitácora de mejoras
 
-## Eslabón 1 — cierre de los hallazgos 1 (fixture) y 3 (autorización de revalidate)
+## Eslabón 1 — Seguridad y build
+
+Fecha: **2026-07-20** · Commit base: `7029663`
+
+Cierra los cuatro hallazgos de endurecimiento del eslabón 0: exposición de
+datos vía PostgREST sin RLS confirmado, bypass de autenticación por
+`AUTH_MODO_LOCAL` dependiente solo de runtime, rangos caret en dependencias
+de producción, y bootstrap manual del primer administrador en la base de
+datos viva.
+
+**Cambios por tarea:**
+
+1. **Cobertura de `docs/sql/habilitar-rls.sql`** — se comparó cada
+   `@@map(...)` de `prisma/schema.prisma` (16 tablas) contra el script. Las
+   16 ya estaban cubiertas; **no faltaba ninguna tabla**. Se dejó constancia
+   de la verificación como comentario en el propio archivo SQL.
+2. **`scripts/verificar-rls.ts`** (nuevo, `npm run verificar:rls`) — usa
+   exclusivamente la anon key para leer (`select=*&limit=1`, sin escritura)
+   las 16 tablas vía PostgREST y reporta PASA/FALLA por tabla: `PASA` si la
+   API responde 401/403 o 200 con 0 filas; `FALLA` si devuelve filas reales
+   (RLS ausente o mal configurado). Parametrizado por
+   `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`, funciona
+   contra cualquier entorno señalado por esas variables.
+3. **`next.config.ts`** — nueva `verificarModoLocalSeguro()`, ejecutada solo
+   en `PHASE_PRODUCTION_BUILD` (importado de `next/constants`): hace fallar
+   el build con mensaje explícito si `AUTH_MODO_LOCAL=1` coexiste con
+   credenciales de Supabase (`NEXT_PUBLIC_SUPABASE_URL` +
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY`) o con `VERCEL` definido. Es una primera
+   línea de defensa en tiempo de construcción, independiente de la
+   comprobación en runtime que ya existía en
+   `src/lib/auth/modo-local.ts:19-25`.
+4. **Demostración de la aserción** (ver transcripción abajo): build con
+   `AUTH_MODO_LOCAL=1` + credenciales Supabase falsas → `BUILD_EXIT=1` con
+   el mensaje esperado; build con `AUTH_MODO_LOCAL=1` + `VERCEL=1` →
+   `BUILD_EXIT=1`; build normal restaurado → `BUILD_EXIT=0`, 21 rutas
+   generadas (20 + `/api/admin/bootstrap`).
+5. **`package.json`** — se eliminaron los 17 rangos caret de
+   `dependencies`/`devDependencies` y se fijaron a las versiones ya
+   instaladas y verificadas con `npm ls --depth=0` (Next 16.2.10, Prisma
+   6.19.3, React/react-dom 19.2.7, TypeScript 6.0.3, etc.). No se actualizó
+   ninguna dependencia. `package-lock.json` sigue versionado
+   (`git ls-files package-lock.json`); `npm ci` reinstaló los 396 paquetes
+   sin modificar el lockfile (`git status --porcelain package-lock.json`
+   vacío tras `npm ci`).
+6. **`POST /api/admin/bootstrap`** (nuevo) — bootstrap de un solo uso del
+   primer administrador. Condiciones acumulativas: token exacto en
+   `x-bootstrap-token` contra `BOOTSTRAP_ADMIN_TOKEN` (comparación
+   `timingSafeEqual`; sin la variable, `404`); correo del cuerpo con formato
+   válido, presente en `ADMIN_EMAILS` y ya registrado en `usuario`;
+   idempotente si el usuario ya es administrador (`200`, sin escritura);
+   autoinhabilitado si ya existe cualquier administrador (`409`, sin
+   escritura); promoción y auditoría (`bitacora_auditoria`, con
+   `usuario_admin_id` del propio usuario promovido, valor anterior/nuevo del
+   rol) dentro de una transacción `Serializable`. La respuesta de éxito solo
+   expone `{"estado": "..."}`, sin datos del usuario. Documentado en
+   `docs/despliegue.md` (sección 4), incluida la revocación obligatoria de
+   `BOOTSTRAP_ADMIN_TOKEN` en Vercel tras el uso.
+7. **Verificación de superficie del endpoint** — `grep -ri bootstrap src`
+   solo encuentra el propio route handler: ningún layout, nav ni página
+   enlaza `/api/admin/bootstrap`. El repositorio no tiene `sitemap.ts` ni
+   `robots.ts`. Sin `BOOTSTRAP_ADMIN_TOKEN` en el entorno, el endpoint
+   responde `404` (confirmado contra un `next dev` real). El listado de
+   rutas de `next build` sí incluye `/api/admin/bootstrap`, como cualquier
+   route handler de la app — es un diagnóstico de compilación, no una
+   página pública ni una entrada de sitemap.
+
+**Verificación real — los cinco comandos del protocolo:**
+
+| Comando | Resultado |
+| --- | --- |
+| `npm run lint` | `eslint .` sin diagnósticos; `LINT_EXIT=0`. |
+| `npx tsc --noEmit` | Sin salida de errores; `TSC_EXIT=0`. |
+| `npm run qa:motor` | 19 pruebas superadas; `QA_MOTOR_EXIT=0`. |
+| `npm run build` | Next.js 16.2.10 compiló, generó 21 rutas App Router (incluye `/api/admin/bootstrap`); `BUILD_EXIT=0`. |
+| `npm run qa:e2e` | **Omitido de forma segura**, igual que en la línea base: `QA_E2E_CONFIRMAR_BORRADO_LOCAL` no está definida; el script se niega a borrar `polla_qa` sin esa confirmación explícita. |
+
+**Demostración de build fallando y restaurado (tarea 4):**
+
+```
+$ AUTH_MODO_LOCAL=1 NEXT_PUBLIC_SUPABASE_URL="https://ejemplo-no-real.supabase.co" \
+  NEXT_PUBLIC_SUPABASE_ANON_KEY="clave-no-real" npm run build
+> Build error occurred
+Error: Build detenido: AUTH_MODO_LOCAL=1 no puede coexistir con
+NEXT_PUBLIC_SUPABASE_URL/NEXT_PUBLIC_SUPABASE_ANON_KEY ni con la variable
+VERCEL definida. [...]
+BUILD_BYPASS_EXIT=1
+
+$ AUTH_MODO_LOCAL=1 VERCEL=1 npm run build
+> Build error occurred
+Error: Build detenido: AUTH_MODO_LOCAL=1 no puede coexistir con [...]
+BUILD_BYPASS_VERCEL_EXIT=1
+
+$ npm run build          # sin la condición de bypass
+✓ Compiled successfully in 4.5s
+✓ Generating static pages using 5 workers (7/7)
+BUILD_NORMAL_EXIT=0
+```
+
+**Verificación del endpoint de bootstrap (contra `polla_qa`, base local de
+pruebas, no producción):** se ejecutaron los ocho casos exigidos por el
+criterio de aceptación con un token y `ADMIN_EMAILS` de prueba, restaurando
+el estado exacto de la base al terminar (el administrador real quedó con el
+mismo rol que tenía antes de la prueba; los usuarios y eventos de auditoría
+creados solo para la prueba se eliminaron):
+
+| Caso | HTTP | Cuerpo |
+| --- | --- | --- |
+| Sin `BOOTSTRAP_ADMIN_TOKEN` configurado | 404 | `{"error":"No encontrado"}` |
+| Token ausente en la petición | 401 | `{"error":"No autorizado"}` |
+| Token inválido | 401 | `{"error":"No autorizado"}` |
+| Correo con formato inválido | 400 | `{"error":"correo inválido"}` |
+| Correo fuera de `ADMIN_EMAILS` | 403 | `{"error":"correo fuera de ADMIN_EMAILS"}` |
+| Correo en `ADMIN_EMAILS`, no registrado | 404 | `{"error":"correo no registrado"}` |
+| Primer uso válido (sin admin previo) | 200 | `{"estado":"promovido"}` |
+| Mismo correo, segunda llamada | 200 | `{"estado":"ya_administrador"}` (sin escritura: 1 solo evento en `bitacora_auditoria`) |
+| Correo distinto, ya existe un administrador | 409 | `{"estado":"ya_existe_administrador"}` (sin escritura: el usuario de prueba siguió en rol `participante`) |
+
+**Riesgo pendiente de entorno:** `scripts/verificar-rls.ts` no pudo
+ejecutarse contra un proyecto Supabase real porque no existe uno
+configurado en este entorno de trabajo (el `.env` local usa
+`AUTH_MODO_LOCAL` y una base Postgres local, sin credenciales Supabase). Su
+lógica se validó contra un mock local de PostgREST (200 con filas → FALLA;
+200 vacío / 401 / 403 → PASA), pero el criterio de aceptación "FALLA antes
+de ejecutar el SQL, PASA en todas después" solo puede demostrarse con datos
+reales cuando exista el proyecto Supabase de producción. Queda como paso
+obligatorio del punto 8 de `docs/despliegue.md` antes de abrir inscripciones
+reales (pregunta 7 de la línea base).
+
+**Criterios de aceptación:**
+
+- [x] El script de verificación de RLS reporta FALLA en al menos una tabla
+      antes de ejecutar el SQL y PASA en todas después — **demostrado contra
+      un mock local de PostgREST** (no hay proyecto Supabase real en este
+      entorno); pendiente de repetir contra el proyecto real antes de
+      inscripciones (ver "Riesgo pendiente de entorno" arriba).
+- [x] El build falla de forma reproducible ante la condición de bypass y
+      pasa cuando la condición no se da — demostrado con dos disparadores
+      (credenciales Supabase y `VERCEL`) y con la restauración.
+- [x] `package.json` sin rangos caret; lockfile versionado; `npm ci`
+      reproduce el árbol sin cambios.
+- [x] El endpoint de bootstrap rechaza: token ausente, token inválido,
+      correo fuera de `ADMIN_EMAILS`, correo no registrado, y segundo uso
+      con administrador ya existente — los ocho casos verificados arriba.
+- [x] Los cinco comandos del protocolo en verde (con `qa:e2e` omitido de
+      forma segura, igual que en la línea base).
+
+**Riesgos que permanecen abiertos:** preguntas 2–4 y 6 de la línea base
+(composición de llaves, nóminas, medios de pago, autorización de E2E
+destructiva); la pregunta 7 queda parcialmente cerrada por este eslabón
+(RLS, bypass de build y bootstrap resueltos en código; falta la ejecución
+contra infraestructura real: proyecto Supabase, SMTP y despliegue en
+Vercel).
+
+---
+
+## Eslabón 1 (pista de diagnóstico funcional) — cierre de los hallazgos 1 (fixture) y 3 (autorización de revalidate)
+
+> Nota de numeración: esta entrada y la de "Eslabón 1 — Seguridad y build"
+> de arriba son ambas un primer eslabón, pero de dos pistas distintas del
+> protocolo de mejoras (diagnóstico funcional vs. endurecimiento de
+> seguridad y cadena de construcción); no son secuenciales entre sí.
 
 Fecha: **2026-07-20** · Commits base: `1764571`
 

@@ -21,6 +21,11 @@ El código está listo para desplegar; estos pasos requieren **tus cuentas**
    la ventana de registro previa al 23 de julio.
 7. **SQL Editor**: ejecuta `docs/sql/habilitar-rls.sql` (obligatorio — ver
    justificación dentro del archivo).
+8. Verifica que RLS quedó activo con `npm run verificar:rls` (usa solo la
+   anon key, no escribe datos): con `NEXT_PUBLIC_SUPABASE_URL` y
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY` de este proyecto en tu `.env`, debe
+   reportar `PASA` en las 16 tablas. Un `FALLA` significa que esa tabla
+   sigue siendo legible por la API pública; vuelve al paso 7.
 
 ## 2. GitHub
 
@@ -42,13 +47,45 @@ versionado (está en `.gitignore`).
 
 ## 4. Primer administrador (bootstrap)
 
+Eslabón 1 sustituyó la edición manual de la tabla `usuario` en producción por
+un endpoint de un solo uso, autenticado por token y auditado:
+`POST /api/admin/bootstrap`. El endpoint se autoinhabilita en cuanto existe
+cualquier administrador, así que no queda una puerta abierta permanente.
+
 1. Con la app desplegada, entra a `/registro` y regístrate con el correo que
    pusiste en `ADMIN_EMAILS`.
-2. En Supabase (**Table Editor → usuario**) cambia tu `rol_id` al id del rol
-   `administrador` (**Table Editor → rol**; si no existe la fila, créala con
-   `nombre = administrador`).
-3. Entra por `/login` y verifica que `/admin` abre. Por diseño no existe
-   autoasignación de administrador desde la aplicación.
+2. En **Vercel → Settings → Environment Variables**, agrega
+   `BOOTSTRAP_ADMIN_TOKEN` con un valor aleatorio de al menos 32 caracteres
+   (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`)
+   y redespliega para que tome efecto.
+3. Llama al endpoint una vez, indicando el token en el encabezado
+   `x-bootstrap-token` y el correo a promover (debe estar ya en
+   `ADMIN_EMAILS` y ya registrado) en el cuerpo:
+
+   ```bash
+   curl -X POST "https://<tu-dominio>/api/admin/bootstrap" \
+     -H "x-bootstrap-token: <el valor que pusiste en Vercel>" \
+     -H "content-type: application/json" \
+     -d '{"correo":"admin1@correo.com"}'
+   ```
+
+   Respuestas posibles: `{"estado":"promovido"}` (éxito, primer uso),
+   `{"estado":"ya_administrador"}` (ya tenía el rol, no se escribió nada) o
+   `{"estado":"ya_existe_administrador"}` con `409` (ya existe otro
+   administrador; el endpoint ya no promueve a nadie más — usa
+   `npm run admin:promover` con acceso a la base de datos si necesitas
+   agregar administradores adicionales después del bootstrap). `401` indica
+   token ausente o incorrecto; `403`, correo fuera de `ADMIN_EMAILS`; `404`,
+   correo no registrado (o el endpoint apagado si `BOOTSTRAP_ADMIN_TOKEN` no
+   está configurado).
+4. Entra por `/login` y verifica que `/admin` abre. Por diseño no existe
+   autoasignación de administrador desde la aplicación fuera de este
+   endpoint.
+5. **Revocación obligatoria e inmediata**: elimina `BOOTSTRAP_ADMIN_TOKEN` de
+   **Vercel → Settings → Environment Variables** y redespliega. Sin la
+   variable, el endpoint vuelve a responder `404` de forma permanente. No la
+   dejes configurada entre despliegues: es la única credencial que puede
+   crear el primer administrador.
 
 ## 5. Verificación post-despliegue (ítems P1–P4 del checklist)
 

@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "admin:promover": "tsx --env-file=.env --tsconfig tsconfig.json scripts/promover-admins.ts",
+    "verificar:rls": "tsx --env-file=.env --tsconfig tsconfig.json scripts/verificar-rls.ts",
     "qa:motor": "tsx --tsconfig tsconfig.json scripts/qa-motor.ts",
     "qa:e2e": "tsx --tsconfig tsconfig.json scripts/qa-e2e-db.ts",
     "vercel-build": "prisma generate && prisma migrate deploy && next build",
@@ -19,25 +20,25 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.3",
-    "@supabase/ssr": "^0.12.0",
-    "@supabase/supabase-js": "^2.110.1",
-    "date-fns": "^4.4.0",
-    "date-fns-tz": "^3.2.0",
-    "lucide-react": "^1.25.0",
-    "next": "^16.2.10",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "@prisma/client": "6.19.3",
+    "@supabase/ssr": "0.12.0",
+    "@supabase/supabase-js": "2.110.1",
+    "date-fns": "4.4.0",
+    "date-fns-tz": "3.2.0",
+    "lucide-react": "1.25.0",
+    "next": "16.2.10",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
   },
   "devDependencies": {
-    "@types/node": "^26.1.0",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "eslint": "^9.39.4",
-    "eslint-config-next": "^16.2.10",
-    "prisma": "^6.19.3",
-    "tsx": "^4.23.0",
-    "typescript": "^6.0.3"
+    "@types/node": "26.1.0",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.2.10",
+    "prisma": "6.19.3",
+    "tsx": "4.23.0",
+    "typescript": "6.0.3"
   },
   "overrides": {
     "next": {
