@@ -192,3 +192,16 @@ nivel de partido (#8) y desempate subsidiario por más aciertos de marcador
 exacto (#9).
 
 Pendiente: la verificación post-despliegue P1–P4 del checklist.
+
+## Pruebas de QA
+
+`npm run qa:motor` no modifica datos. En cambio, `npm run qa:e2e` borra y
+recrea por completo una base PostgreSQL **local** de QA. Como medida de
+seguridad, requiere que `DATABASE_URL` apunte a `localhost`, `127.0.0.1` o
+`::1`, que el nombre de la base contenga `qa` o `test`, y esta confirmación
+explícita en PowerShell:
+
+```powershell
+$env:QA_E2E_CONFIRMAR_BORRADO_LOCAL = "CONFIRMO_BORRADO_QA_LOCAL"
+npm.cmd run qa:e2e
+```

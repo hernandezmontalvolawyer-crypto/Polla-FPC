@@ -4,8 +4,10 @@
 // tabla de posiciones con caso de desempate, fondo de premios, cupo máximo y
 // carga básica con 50 participantes activos.
 //
-// Ejecutar (la BD la prepara el runner): npm run qa:e2e
-// Requiere DATABASE_URL/DIRECT_URL apuntando a la BD de QA (nunca producción).
+// Ejecutar: $env:QA_E2E_CONFIRMAR_BORRADO_LOCAL="CONFIRMO_BORRADO_QA_LOCAL"; npm run qa:e2e
+// Requiere DATABASE_URL/DIRECT_URL apuntando a una BD local cuyo nombre
+// contenga "qa" o "test". Este script borra todas sus tablas: nunca acepta
+// una URL remota ni se ejecuta sin confirmación explícita.
 import assert from "node:assert/strict";
 import type { Equipo, Jugador } from "@prisma/client";
 import { registrarUsuario } from "@/actions/participante/registrar-usuario";
@@ -17,6 +19,35 @@ import { obtenerTablaPosiciones } from "@/lib/scoring/tabla-general";
 
 function log(mensaje: string) {
   console.log(`  ✔ ${mensaje}`);
+}
+
+function verificarEntornoDestructivo(): void {
+  if (process.env.QA_E2E_CONFIRMAR_BORRADO_LOCAL !== "CONFIRMO_BORRADO_QA_LOCAL") {
+    throw new Error(
+      'QA E2E bloqueado: define QA_E2E_CONFIRMAR_BORRADO_LOCAL="CONFIRMO_BORRADO_QA_LOCAL". '
+        + "La prueba elimina todos los datos de su base de datos."
+    );
+  }
+
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error("QA E2E bloqueado: DATABASE_URL no está definida.");
+  }
+
+  let url: URL;
+  try {
+    url = new URL(databaseUrl);
+  } catch {
+    throw new Error("QA E2E bloqueado: DATABASE_URL no es una URL válida.");
+  }
+
+  const hostLocal = ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
+  const baseDeQa = /(?:qa|test)/i.test(url.pathname);
+  if (!hostLocal || !baseDeQa) {
+    throw new Error(
+      "QA E2E bloqueado: solo se permite una base local cuyo nombre contenga 'qa' o 'test'."
+    );
+  }
 }
 
 async function limpiar() {
@@ -40,6 +71,7 @@ async function limpiar() {
 }
 
 async function main() {
+  verificarEntornoDestructivo();
   console.log("Preparando datos semilla…");
   await limpiar();
 

@@ -2,8 +2,12 @@
 
 Entorno de pruebas: Windows local, Node 24, PostgreSQL 17 local (BD `polla_qa`
 creada desde cero con las migraciones reales del repositorio). Las pruebas
-automatizadas son reproducibles: `npm run qa:motor` (18 pruebas puras) y
+automatizadas son reproducibles: `npm run qa:motor` (19 pruebas puras) y
 `npm run qa:e2e` (E2E contra la BD de QA).
+
+> Seguridad: `npm run qa:e2e` elimina todas las filas de su base de datos.
+> Solo se ejecuta contra una URL local cuyo nombre contenga `qa` o `test` y
+> con `QA_E2E_CONFIRMAR_BORRADO_LOCAL=CONFIRMO_BORRADO_QA_LOCAL` definido.
 
 ## (a) Checklist ejecutado
 

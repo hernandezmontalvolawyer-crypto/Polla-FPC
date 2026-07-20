@@ -54,9 +54,9 @@ versionado (está en `.gitignore`).
 
 1. **P1**: login por magic link con un correo real (llega el correo, el
    enlace abre sesión y redirige a `/mi-historial`).
-2. **P3**: como admin, carga equipos/jugadores/calendario (vía Prisma Studio
-   contra la BD de producción o el editor de Supabase, mientras HU-A03 no
-   tenga formulario), y prueba ingresar un resultado.
+2. **P3**: como admin, carga equipos y jugadores (vía Prisma Studio contra la
+   BD de producción o el editor de Supabase), programa el calendario desde
+   `/admin/calendario` y prueba ingresar un resultado.
 3. **P2**: con un segundo correo, registra un participante de prueba, valida
    su pago, envía predicciones y confirma el bloqueo tras el cierre.
 4. **P4**: verifica `/tabla-posiciones` pública y el recálculo tras cargar

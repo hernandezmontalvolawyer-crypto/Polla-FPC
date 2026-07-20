@@ -1,6 +1,7 @@
 "use server";
 
 import type { ResultadoAccion } from "@/actions/tipos";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
   CUPO_MAXIMO,
@@ -52,46 +53,71 @@ export async function registrarUsuario(
     return { error: "Debes indicar un correo válido: es tu medio de acceso (magic link)." };
   }
 
-  // Un cupo por registro (D.3) — unicidad provisional por correo.
-  const existente = await prisma.usuario.findUnique({ where: { correo } });
-  if (existente) {
-    return {
-      error:
-        "Ya existe un registro con ese correo. Si crees que es un error, contacta al administrador.",
-    };
-  }
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        // Un cupo por registro (D.3) — unicidad provisional por correo.
+        const existente = await tx.usuario.findUnique({ where: { correo } });
+        if (existente) {
+          throw new Error("CORREO_DUPLICADO");
+        }
 
-  // HU-P01: el sistema rechaza el registro 51 en adelante, salvo autorización
-  // expresa del administrador (quien registra la excepción desde su panel).
-  const registrados = await prisma.usuario.count({
-    where: { rol: { nombre: "participante" } },
-  });
-  if (registrados >= CUPO_MAXIMO) {
-    return {
-      error:
-        `El cupo de ${CUPO_MAXIMO} participantes está completo (D.3). ` +
-        "Contacta al administrador si necesitas una excepción autorizada.",
-    };
-  }
+        // HU-P01: el sistema rechaza el registro 51 en adelante, salvo
+        // autorización expresa del administrador. El aislamiento serializable
+        // evita que dos autorregistros concurrentes ocupen el cupo 51.
+        const registrados = await tx.usuario.count({
+          where: { rol: { nombre: "participante" } },
+        });
+        if (registrados >= CUPO_MAXIMO) {
+          throw new Error("CUPO_COMPLETO");
+        }
 
-  await prisma.usuario.create({
-    data: {
-      nombre_completo: nombre,
-      correo,
-      telefono,
-      documento_identidad: documento,
-      estado_pago: "pendiente",
-      activo: false,
-      rol: {
-        connectOrCreate: {
-          where: { nombre: "participante" },
-          create: { nombre: "participante" },
-        },
+        await tx.usuario.create({
+          data: {
+            nombre_completo: nombre,
+            correo,
+            telefono,
+            documento_identidad: documento,
+            estado_pago: "pendiente",
+            activo: false,
+            rol: {
+              connectOrCreate: {
+                where: { nombre: "participante" },
+                create: { nombre: "participante" },
+              },
+            },
+            // El registro queda "pendiente de validación de pago" (HU-P01).
+            pagos: { create: { estado: "pendiente" } },
+          },
+        });
       },
-      // El registro queda "pendiente de validación de pago" (HU-P01).
-      pagos: { create: { estado: "pendiente" } },
-    },
-  });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+  } catch (error) {
+    if (error instanceof Error && error.message === "CORREO_DUPLICADO") {
+      return {
+        error:
+          "Ya existe un registro con ese correo. Si crees que es un error, contacta al administrador.",
+      };
+    }
+    if (error instanceof Error && error.message === "CUPO_COMPLETO") {
+      return {
+        error:
+          `El cupo de ${CUPO_MAXIMO} participantes está completo (D.3). ` +
+          "Contacta al administrador si necesitas una excepción autorizada.",
+      };
+    }
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2034"
+    ) {
+      return {
+        error:
+          "Hubo otra inscripción al mismo tiempo. Intenta registrarte nuevamente.",
+      };
+    }
+    throw error;
+  }
 
   return { exito: true };
 }
