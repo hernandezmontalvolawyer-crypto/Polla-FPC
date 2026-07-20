@@ -9,20 +9,13 @@ import { prisma } from "@/lib/db/prisma";
 import { parsearFechaHoraCot } from "@/lib/time/cot";
 import { calcularHoraCierrePredicciones } from "@/lib/time/plazos";
 import { parseId } from "@/lib/validaciones/entrada";
+import { JORNADAS_POR_FASE } from "@/lib/validaciones/fixture";
 
 // HU-A03 — Programación de un partido del fixture oficial (27 en total).
 // La fecha/hora se ingresa en hora Colombia y se almacena en UTC (D.1);
 // hora_cierre_predicciones se calcula siempre en el servidor (inicio − 1 h).
-
-// Rango de jornadas por fase (comentario del modelo `partido`). El fixture
-// de la polla es de 27 partidos seleccionados: un partido por fecha/jornada
-// de cada fase (en Fase II el grupo del partido elegido es descriptivo).
-// La unicidad (fase, jornada) está garantizada además por la base de datos.
-const JORNADAS_POR_FASE: Record<Fase, number> = {
-  fase_1: 19,
-  fase_2: 6,
-  fase_3: 2,
-};
+// El rango de jornadas por fase vive en @/lib/validaciones/fixture (fuente
+// única, también usada por scripts/cargar-datos-maestros.ts).
 
 function parseFase(valor: FormDataEntryValue | null): Fase | null {
   return valor === "fase_1" || valor === "fase_2" || valor === "fase_3"

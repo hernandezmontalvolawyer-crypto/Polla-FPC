@@ -91,9 +91,23 @@ cualquier administrador, así que no queda una puerta abierta permanente.
 
 1. **P1**: login por magic link con un correo real (llega el correo, el
    enlace abre sesión y redirige a `/mi-historial`).
-2. **P3**: como admin, carga equipos y jugadores (vía Prisma Studio contra la
-   BD de producción o el editor de Supabase), programa el calendario desde
-   `/admin/calendario` y prueba ingresar un resultado.
+2. **P3**: carga equipos, jugadores y el fixture con
+   `npm run cargar:datos` (Eslabón 3 sustituyó la digitación manual vía
+   Prisma Studio o el editor de Supabase por esta carga declarativa e
+   idempotente — ver `datos/PLANTILLAS.md` para el formato de los tres
+   archivos). Con las variables de producción en tu entorno local:
+
+   ```bash
+   npm run cargar:datos                                    # simula, no escribe
+   npm run cargar:datos -- --aplicar --operador <tu-correo-admin>
+   ```
+
+   El modo por defecto (`--simular`) solo imprime el plan; agrega
+   `--aplicar` para escribir de verdad. Puedes ejecutarlo tantas veces como
+   haga falta durante la temporada (traspasos, altas de jugadores) sin
+   duplicar filas: compara por clave natural y nunca borra un registro que
+   desaparezca del archivo (lo reporta como divergencia). Luego prueba
+   ingresar un resultado desde `/admin/resultados`.
 3. **P2**: con un segundo correo, registra un participante de prueba, valida
    su pago, envía predicciones y confirma el bloqueo tras el cierre.
 4. **P4**: verifica `/tabla-posiciones` pública y el recálculo tras cargar

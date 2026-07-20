@@ -1,5 +1,136 @@
 # Bitácora de mejoras
 
+## Eslabón 3 — Datos maestros
+
+Fecha: **2026-07-20** · Commit base: `9319035`
+
+Sustituye la digitación manual de equipos y jugadores "vía Prisma Studio
+contra la BD de producción o el editor de Supabase" (instrucción anterior de
+`docs/despliegue.md`, paso P3) por una carga declarativa, idempotente y
+auditada, ejecutable tantas veces como haga falta durante la temporada
+(traspasos y altas de jugadores) sin duplicar filas ni tocar predicciones o
+puntajes ya existentes.
+
+**Cambios por tarea:**
+
+1. **Tres plantillas versionadas** — `datos/equipos.csv` (clave natural:
+   `nombre`), `datos/jugadores.csv` (clave natural: `(equipo, nombre)`) y
+   `datos/fixture.csv` (clave natural: `(fase, jornada)`, la misma que
+   `@@unique([fase, jornada])` del esquema). Documentadas en
+   [datos/PLANTILLAS.md](../datos/PLANTILLAS.md) con tipo, obligatoriedad y
+   el criterio de clave natural de jugadores para evitar colisiones por
+   homónimos (la clave incluye el equipo, así que dos jugadores homónimos en
+   equipos distintos no chocan). Como no había datos reales del propietario,
+   los tres archivos se entregan **solo con encabezado**, tal como exige la
+   restricción de no inventar equipos, jugadores ni fechas.
+2. **[scripts/cargar-datos-maestros.ts](../scripts/cargar-datos-maestros.ts)**
+   (nuevo, `npm run cargar:datos`) — parser CSV propio (RFC4180 mínimo, sin
+   dependencia nueva: los tres archivos son planos y la complejidad de un
+   parser de ~40 líneas es razonable frente a instalar una librería para
+   este alcance), validación completa de los tres archivos **antes** de
+   tocar la base de datos, cálculo del plan (altas/actualizaciones/sin
+   cambios/divergencias) contra el estado actual, y dos modos:
+   - `--simular` (**por defecto**): imprime el plan, no escribe nada.
+   - `--aplicar --operador <correo>`: escribe dentro de una sola transacción
+     Prisma (equipos → jugadores → fixture → evento de bitácora), con
+     `--operador` resuelto contra un usuario con rol `administrador` ya
+     registrado — sin eso, `--aplicar` se niega a correr.
+
+   `equipo` e `jugador` no tienen columnas eliminables: un registro que
+   desaparece del archivo se reporta como divergencia y nunca se borra
+   (criterio de aceptación "ningún registro se elimina en ningún
+   escenario"). `partido` se resuelve con `upsert` por `(fase, jornada)`.
+3. **Validaciones que abortan sin escribir** (todas antes de cualquier
+   lectura o escritura de base de datos, salvo donde se indica): encabezado
+   de columnas inválido, `nombre` de equipo duplicado, jugador con equipo
+   inexistente en `equipos.csv`, jugador duplicado por clave natural,
+   partido con equipo local/visitante inexistente o igual a sí mismo,
+   `fase`/`grupo` inconsistentes (grupo obligatorio solo en `fase_2`),
+   `jornada` fuera de rango, partido duplicado por `(fase, jornada)`, fecha
+   inválida (reutiliza `parsearFechaHoraCot` de `@/lib/time/cot` — Colombia
+   no observa horario de verano, así que no hay horas locales ambiguas, solo
+   formato/rango inválido) y **cardinalidad por fase distinta a la esperada**
+   (19/6/2, extraída del nuevo módulo compartido
+   `src/lib/validaciones/fixture.ts::JORNADAS_POR_FASE`, del que también pasó
+   a depender `programar-partido.ts` en vez de declarar su propia copia —
+   una sola fuente de verdad, igual que ya hacía `plazos.ts` con los
+   cierres).
+4. **Protección de identidad de partido** (criterio de aceptación de la
+   tarea): si `fixture.csv` cambiaría `equipo_local`, `equipo_visitante`,
+   `fecha_hora_partido` o `grupo` de un partido que ya tiene predicciones,
+   puntajes o resultado oficial asociados, el script **aborta la ejecución
+   completa** (no solo esa fila) después de leer el estado de la base pero
+   antes de escribir nada, con el motivo exacto por partido. Documentado en
+   `datos/PLANTILLAS.md`.
+5. **Bitácora de auditoría** — cada `--aplicar` deja un evento
+   (`accion: "carga_datos_maestros"`, `entidad_id: 0` como centinela porque
+   cubre las tres entidades de una ejecución, no una fila puntual) con los
+   conteos de altas/actualizaciones/sin-cambios/divergencias de cada archivo
+   en `valor_nuevo`. `--simular` no escribe evento alguno.
+6. **`docs/despliegue.md`** (paso P3) — reemplaza la instrucción de carga
+   manual por `npm run cargar:datos` con y sin `--aplicar`.
+
+**Verificación real — extremo a extremo contra `polla_qa`** (datos
+sintéticos, mismo patrón genérico "Equipo NN" / "Jugador NNX" que ya usa
+`scripts/qa-e2e-db.ts`; la base se limpió de master data antes de empezar,
+preservando el usuario administrador real):
+
+| Prueba | Comando | Resultado |
+| --- | --- | --- |
+| 1. Ejecución en vacío (modo por defecto) | `npm run cargar:datos -- --dir <prueba>` | Plan: equipos 20 altas, jugadores 40 altas, fixture 27 altas. **Base sin cambios** tras el comando (confirmado por conteo directo: 0/0/0). |
+| 1. Ejecución en vacío (`--aplicar`) | `... --aplicar --operador hernandezmontalvolawyer@gmail.com` | Aplicado: 20/40/27 filas creadas; `bitacora_auditoria` +1 evento. |
+| 2. Segunda ejecución idéntica | mismo comando `--aplicar`, mismos archivos | **Altas: 0. Actualizaciones: 0.** equipos 20 sin cambios, jugadores 40 sin cambios, fixture 27 sin cambios; conteos de la base sin cambios (20/40/27); `bitacora_auditoria` +1 evento (registra la ejecución, no una escritura de datos). |
+| 3. Archivo deliberadamente corrupto | `jugadores.csv` con un equipo inexistente ("Equipo 99"), mismo comando `--aplicar` | `Validación de archivos falló con 1 error(es). No se leyó ni se escribió la base de datos.` — salida con `exit 1`. Conteos de la base **idénticos** a antes del intento (20/40/27) y `bitacora_auditoria` sin evento nuevo (el id del siguiente evento real quedó consecutivo, sin hueco). |
+| 4. Jugador agregado | se agrega una fila a `jugadores.csv` (`Equipo 01,Jugador 1C`), mismo comando `--aplicar` | **Altas: 1** (`Jugador 1C (Equipo 01)`); equipos 0 altas/20 sin cambios; fixture 0 altas/27 sin cambios. Base final: jugadores 41 (40 + 1), equipos y partidos sin cambios (20/27). |
+
+**Verificación real — los cinco comandos del protocolo:**
+
+| Comando | Resultado |
+| --- | --- |
+| `npm run lint` | `eslint .` sin diagnósticos; `LINT_EXIT=0`. |
+| `npx tsc --noEmit` | Sin salida de errores; `TSC_EXIT=0`. |
+| `npm run qa:motor` | 28 pruebas superadas (sin cambios respecto al Eslabón 2); `QA_MOTOR_EXIT=0`. |
+| `npm run build` | Next.js 16.2.10 compiló, generó 22 rutas App Router (sin cambios de superficie: este eslabón no toca rutas); `BUILD_EXIT=0`. |
+| `npm run qa:e2e` | Omitido de forma segura, igual que en eslabones anteriores: `QA_E2E_CONFIRMAR_BORRADO_LOCAL` no está definida. |
+
+**Criterios de aceptación:**
+
+- [x] Dos ejecuciones consecutivas con el mismo insumo dejan el mismo
+      estado y el segundo reporte muestra cero altas y cero actualizaciones
+      — prueba 2 arriba.
+- [x] Un archivo con un error de integridad aborta la ejecución sin escribir
+      una sola fila — prueba 3 arriba (conteos idénticos antes/después,
+      sin evento nuevo en bitácora).
+- [x] El modo por defecto no escribe — prueba 1, primer paso (sin `--aplicar`).
+- [x] Ningún registro se elimina en ningún escenario — el script no tiene
+      ninguna llamada `delete`/`deleteMany`; verificado además por la
+      ausencia de pérdida de filas en las cuatro pruebas.
+- [x] Los cinco comandos del protocolo en verde (con `qa:e2e` omitido de
+      forma segura, igual que en eslabones anteriores).
+
+**Riesgos y límites que quedan documentados, no resueltos aquí:**
+
+- El modelo `Jugador` no tiene identidad estable independiente de
+  `(equipo, nombre)` (no hay documento ni código de federación en el
+  esquema). Un traspaso durante la temporada se refleja como una fila nueva
+  con el equipo nuevo más una divergencia con el equipo anterior, no como
+  una actualización — documentado en detalle en `datos/PLANTILLAS.md`
+  ("Traspasos entre equipos durante la temporada"). Resolverlo de fondo
+  requeriría una migración de esquema que no se hizo aquí porque no fue
+  pedida ni había datos reales que la justificaran.
+- Los tres archivos en `datos/` quedan **vacíos** (solo encabezado): el
+  propietario debe llenarlos con los 20 clubes, la nómina y el fixture
+  reales antes de poder cargar nada — esto no es una limitación del script,
+  es la restricción explícita de no inventar esos datos.
+- Preguntas 4 y 6 de la línea base siguen abiertas (medios de pago,
+  autorización de E2E destructiva); la pregunta 3 (fuente y responsable de
+  la nómina) queda respondida en la mecánica (el propietario edita
+  `datos/jugadores.csv` y ejecuta el script), pero la periodicidad de
+  actualización durante la temporada sigue siendo una decisión operativa
+  del propietario, no del código.
+
+---
+
 ## Eslabón 2 — Reglas del certamen
 
 Fecha: **2026-07-20** · Commit base: `5514d92`

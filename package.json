@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "admin:promover": "tsx --env-file=.env --tsconfig tsconfig.json scripts/promover-admins.ts",
+    "cargar:datos": "tsx --env-file=.env --tsconfig tsconfig.json scripts/cargar-datos-maestros.ts",
     "verificar:rls": "tsx --env-file=.env --tsconfig tsconfig.json scripts/verificar-rls.ts",
     "qa:motor": "tsx --tsconfig tsconfig.json scripts/qa-motor.ts",
     "qa:e2e": "tsx --tsconfig tsconfig.json scripts/qa-e2e-db.ts",
