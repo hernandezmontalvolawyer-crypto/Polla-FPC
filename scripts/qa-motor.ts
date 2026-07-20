@@ -9,7 +9,14 @@ import { calcularPuntosGoleador } from "@/lib/scoring/categoria-goleador";
 import { calcularPuntosResultadoExacto } from "@/lib/scoring/categoria-resultado-exacto";
 import { compararFilasTabla, type FilaOrdenable } from "@/lib/scoring/desempate";
 import { calcularFondoPremios } from "@/lib/scoring/recalcular-fondo-premios";
-import { estaAbiertaInscripcion } from "@/lib/validaciones/cupos";
+import {
+  calcularCierrePrediccionInicial,
+  calcularHoraCierrePredicciones,
+  estaAbiertaInscripcion,
+  estaAbiertaPrediccionInicial,
+  estaAbiertoParaPrediccion,
+  FECHA_LIMITE_INSCRIPCION_UTC,
+} from "@/lib/time/plazos";
 
 let pruebas = 0;
 function prueba(nombre: string, fn: () => void) {
@@ -203,5 +210,153 @@ prueba("abierta antes del límite; cerrada después", () => {
   assert.equal(estaAbiertaInscripcion(new Date("2026-07-23T23:59:00-05:00")), true);
   assert.equal(estaAbiertaInscripcion(new Date("2026-07-24T00:00:00-05:00")), false);
 });
+
+console.log(
+  "Plazos D.1/D.2/D.3 — fronteras al segundo (Eslabón 2: un único módulo, " +
+    "src/lib/time/plazos.ts, deriva las tres fechas críticas)"
+);
+
+prueba("D.3 — 1s antes del cierre de inscripciones: abierta", () =>
+  assert.equal(
+    estaAbiertaInscripcion(
+      new Date(FECHA_LIMITE_INSCRIPCION_UTC.getTime() - 1000)
+    ),
+    true
+  )
+);
+prueba("D.3 — 1s después del cierre de inscripciones: cerrada", () =>
+  assert.equal(
+    estaAbiertaInscripcion(
+      new Date(FECHA_LIMITE_INSCRIPCION_UTC.getTime() + 1000)
+    ),
+    false
+  )
+);
+
+const fechaPartidoFrontera = new Date("2026-08-01T20:00:00.000Z");
+const cierrePartidoFrontera = calcularHoraCierrePredicciones(fechaPartidoFrontera);
+prueba("D.2 — 1s antes del cierre por partido: abierto", () =>
+  assert.equal(
+    estaAbiertoParaPrediccion(
+      cierrePartidoFrontera,
+      new Date(cierrePartidoFrontera.getTime() - 1000)
+    ),
+    true
+  )
+);
+prueba("D.2 — 1s después del cierre por partido: cerrado", () =>
+  assert.equal(
+    estaAbiertoParaPrediccion(
+      cierrePartidoFrontera,
+      new Date(cierrePartidoFrontera.getTime() + 1000)
+    ),
+    false
+  )
+);
+
+prueba("D.1 — sin colisión: cierre natural (Fecha 1 − 24h), frontera al segundo", () => {
+  // Fecha 1 muy posterior al cierre de inscripciones: el cierre natural
+  // (Fecha 1 − 24h) cae después del cierre de inscripciones, así que rige
+  // sin corrección.
+  const inicioFecha1 = new Date(
+    FECHA_LIMITE_INSCRIPCION_UTC.getTime() + 30 * 60 * 60 * 1000 // +30h
+  );
+  const cierre = calcularCierrePrediccionInicial(inicioFecha1);
+  assert.notEqual(cierre, null);
+  assert.equal(cierre!.getTime(), inicioFecha1.getTime() - 24 * 60 * 60 * 1000);
+  assert.ok(cierre!.getTime() > FECHA_LIMITE_INSCRIPCION_UTC.getTime());
+
+  assert.equal(
+    estaAbiertaPrediccionInicial(cierre!, new Date(cierre!.getTime() - 1000)),
+    true
+  );
+  assert.equal(
+    estaAbiertaPrediccionInicial(cierre!, new Date(cierre!.getTime() + 1000)),
+    false
+  );
+});
+
+prueba(
+  "D.1 — con colisión: cierre corregido al cierre de inscripciones, frontera al segundo",
+  () => {
+    // Fecha 1 apenas unas horas después del cierre de inscripciones: el
+    // cierre natural (Fecha 1 − 24h) caería ANTES del cierre de
+    // inscripciones. La corrección del Eslabón 2 lo eleva al cierre de
+    // inscripciones.
+    const inicioFecha1 = new Date(
+      FECHA_LIMITE_INSCRIPCION_UTC.getTime() + 3 * 60 * 60 * 1000 // +3h
+    );
+    const cierre = calcularCierrePrediccionInicial(inicioFecha1);
+    assert.notEqual(cierre, null);
+    assert.equal(cierre!.getTime(), FECHA_LIMITE_INSCRIPCION_UTC.getTime());
+
+    assert.equal(
+      estaAbiertaPrediccionInicial(cierre!, new Date(cierre!.getTime() - 1000)),
+      true
+    );
+    assert.equal(
+      estaAbiertaPrediccionInicial(cierre!, new Date(cierre!.getTime() + 1000)),
+      false
+    );
+  }
+);
+
+prueba(
+  "D.1 — sin Fecha 1 en el calendario: cierre null, formulario permanece cerrado",
+  () => assert.equal(calcularCierrePrediccionInicial(null), null)
+);
+
+prueba(
+  "Invariante (criterio de aceptación): para cualquier Fecha 1, el cierre de " +
+    "predicción inicial nunca es anterior al cierre de inscripciones",
+  () => {
+    const casosFecha1 = [
+      new Date(0), // pasado remoto — peor caso posible
+      new Date("2020-01-01T00:00:00.000Z"),
+      FECHA_LIMITE_INSCRIPCION_UTC, // Fecha 1 coincide exactamente con el cierre
+      new Date(FECHA_LIMITE_INSCRIPCION_UTC.getTime() + 1000), // 1s después
+      new Date(FECHA_LIMITE_INSCRIPCION_UTC.getTime() + 24 * 60 * 60 * 1000),
+      new Date("2030-01-01T00:00:00.000Z"), // futuro lejano
+    ];
+    for (const inicioFecha1 of casosFecha1) {
+      const cierre = calcularCierrePrediccionInicial(inicioFecha1);
+      assert.notEqual(cierre, null);
+      assert.ok(
+        cierre!.getTime() >= FECHA_LIMITE_INSCRIPCION_UTC.getTime(),
+        `Fecha 1 = ${inicioFecha1.toISOString()} produjo un cierre ` +
+          `(${cierre!.toISOString()}) anterior al cierre de inscripciones.`
+      );
+    }
+  }
+);
+
+prueba(
+  "Inscripción de último minuto + predicción inicial inmediata: siempre permitida",
+  () => {
+    // Un participante se inscribe 1 segundo antes de que cierren las
+    // inscripciones...
+    const instanteInscripcionTardia = new Date(
+      FECHA_LIMITE_INSCRIPCION_UTC.getTime() - 1000
+    );
+    assert.equal(estaAbiertaInscripcion(instanteInscripcionTardia), true);
+
+    // ...con el peor caso posible: una Fecha 1 hipotética que ya pasó, cuyo
+    // cierre natural (Fecha 1 − 24h) ya habría cerrado hace mucho.
+    const fecha1YaPasada = new Date("2026-06-01T00:00:00.000Z");
+    const cierrePrediccionInicial = calcularCierrePrediccionInicial(fecha1YaPasada);
+    assert.notEqual(cierrePrediccionInicial, null);
+
+    // La predicción inicial, enviada en el mismo instante que la
+    // inscripción, debe seguir abierta: la corrección del Eslabón 2 la
+    // mantiene abierta hasta el cierre de inscripciones.
+    assert.equal(
+      estaAbiertaPrediccionInicial(
+        cierrePrediccionInicial!,
+        instanteInscripcionTardia
+      ),
+      true
+    );
+  }
+);
 
 console.log(`\nQA MOTOR: ${pruebas} pruebas superadas ✅`);

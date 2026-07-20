@@ -19,6 +19,7 @@ export function PiePagina() {
           <Link href="/tabla-posiciones">Tabla de posiciones</Link>
           <Link href="/premios">Fondo de premios</Link>
           <Link href="/reglas">Reglas y puntajes</Link>
+          <Link href="/reglamento">Reglamento (versionado)</Link>
         </nav>
         <nav aria-label="Enlaces de cuenta">
           <h3>Tu cuenta</h3>

@@ -3,7 +3,7 @@ import { formatearEnCot } from "@/lib/time/cot";
 import {
   estaAbiertaInscripcion,
   FECHA_LIMITE_INSCRIPCION_UTC,
-} from "@/lib/validaciones/cupos";
+} from "@/lib/time/plazos";
 
 // HU-P01 - Registro e inscripción. El estado abierto/cerrado se evalúa en el
 // servidor en cada petición; la Server Action vuelve a validar al enviar.

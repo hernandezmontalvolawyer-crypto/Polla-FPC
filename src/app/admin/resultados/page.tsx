@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db/prisma";
 import { etiquetaFase } from "@/lib/presentacion/etiquetas";
-import { estaAbiertoParaPrediccion, formatearEnCot } from "@/lib/time/cot";
+import { formatearEnCot } from "@/lib/time/cot";
+import { estaAbiertoParaPrediccion } from "@/lib/time/plazos";
 
 // HU-A04 - Indice de resultados: estado de cada partido y acceso al formulario.
 export default async function PaginaAdminResultados() {

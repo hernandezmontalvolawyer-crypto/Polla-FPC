@@ -1,10 +1,10 @@
 import { prisma } from "@/lib/db/prisma";
+import { formatearEnCot } from "@/lib/time/cot";
 import {
   calcularCierrePrediccionInicial,
   estaAbiertaPrediccionInicial,
   estaAbiertoParaPrediccion,
-  formatearEnCot,
-} from "@/lib/time/cot";
+} from "@/lib/time/plazos";
 
 // Validaciones de cierre temporal (D.1 / D.2 del PRD).
 //
@@ -20,11 +20,13 @@ export type EstadoCierre =
   | { abierto: true; cierre: Date }
   | { abierto: false; cierre: Date | null; motivo: string };
 
-// HU-P03: la predicción inicial cierra 24 horas antes del inicio de la
-// Fecha 1 de la Fase I. El inicio de la Fecha 1 se toma del partido más
+// HU-P03: la predicción inicial cierra en el MÁS TARDÍO entre 24 horas antes
+// del inicio de la Fecha 1 y el cierre de inscripciones (Eslabón 2: decisión
+// del propietario ante la colisión de plazos — un inscrito de último minuto
+// debe poder predecir). El inicio de la Fecha 1 se toma del partido más
 // temprano con fase_1/jornada 1 registrado por el administrador (HU-A03).
 // Si el calendario de la Fecha 1 aún no existe, el formulario permanece
-// cerrado: sin fecha de referencia el plazo de 24 h no puede evaluarse y
+// cerrado: sin fecha de referencia el cierre natural no puede evaluarse y
 // abrirlo permitiría envíos sin límite temporal verificable.
 export async function obtenerEstadoPrediccionInicial(): Promise<EstadoCierre> {
   const primerPartidoFecha1 = await prisma.partido.findFirst({
@@ -32,7 +34,11 @@ export async function obtenerEstadoPrediccionInicial(): Promise<EstadoCierre> {
     orderBy: { fecha_hora_partido: "asc" },
   });
 
-  if (!primerPartidoFecha1) {
+  const cierre = calcularCierrePrediccionInicial(
+    primerPartidoFecha1?.fecha_hora_partido ?? null
+  );
+
+  if (cierre === null) {
     return {
       abierto: false,
       cierre: null,
@@ -42,18 +48,15 @@ export async function obtenerEstadoPrediccionInicial(): Promise<EstadoCierre> {
     };
   }
 
-  const cierre = calcularCierrePrediccionInicial(
-    primerPartidoFecha1.fecha_hora_partido
-  );
-
   if (!estaAbiertaPrediccionInicial(cierre)) {
     return {
       abierto: false,
       cierre,
       motivo:
         `La predicción inicial cerró el ${formatearEnCot(cierre)} (COT) — ` +
-        "24 horas antes del inicio de la Fecha 1 (HU-P03). " +
-        "No se admite envío ni edición posterior.",
+        "24 horas antes del inicio de la Fecha 1, o el cierre de inscripciones " +
+        "si este es posterior (lo que ocurra más tarde). No se admite envío ni " +
+        "edición posterior.",
     };
   }
 

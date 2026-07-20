@@ -1,5 +1,200 @@
 # Bitácora de mejoras
 
+## Eslabón 2 — Reglas del certamen
+
+Fecha: **2026-07-20** · Commit base: `5514d92`
+
+Cierra la colisión de plazos entre el cierre de inscripciones (D.3) y el
+cierre de la predicción inicial (D.1), y exige aceptación explícita y
+versionada del reglamento y del aviso de tratamiento de datos.
+
+**Cambios por tarea:**
+
+1. **Módulo único de plazos** — [src/lib/time/plazos.ts](../src/lib/time/plazos.ts)
+   (nuevo) centraliza el cómputo de las tres fechas críticas: `FECHA_LIMITE_INSCRIPCION_UTC`
+   + `estaAbiertaInscripcion` (D.3), `calcularHoraCierrePredicciones` +
+   `estaAbiertoParaPrediccion` (D.2) y `calcularCierrePrediccionInicial` +
+   `estaAbiertaPrediccionInicial` (D.1). `src/lib/time/cot.ts` quedó solo con
+   utilidades genéricas de reloj/zona horaria (`ahoraUtc`, `parsearFechaHoraCot`,
+   `formatearEnCot`); `src/lib/validaciones/cupos.ts` quedó solo con
+   `CUPO_MAXIMO`.
+2. **Invariante verificable** — dentro de `plazos.ts`,
+   `calcularCierrePrediccionInicial` garantiza **por construcción** que el
+   cierre efectivo de predicción inicial nunca es anterior al cierre de
+   inscripciones (toma el más tardío entre el cierre natural y
+   `FECHA_LIMITE_INSCRIPCION_UTC`). Una función interna
+   (`verificarInvarianteInscripcionAntesDePrediccionInicial`) audita esa
+   garantía después de cada cómputo y lanza una excepción no capturada si
+   alguna vez se viola. Además, el módulo se autoevalúa contra el peor caso
+   posible (Fecha 1 en el pasado remoto) **en tiempo de carga**, no de
+   petición: si una regresión futura rompe la fórmula, el proceso falla al
+   arrancar, no en medio de un registro real.
+3. **Opción del propietario aplicada** — el cierre efectivo de D.1 es
+   `max(Fecha 1 − 24h, cierre de inscripciones)`: los inscritos tardíos
+   pueden enviar su predicción inicial hasta el cierre de inscripciones,
+   incluso si eso es después del cierre "natural" de 24 h antes de la Fecha 1.
+4. **Pruebas de frontera en `npm run qa:motor`** (ver transcripción abajo):
+   ±1 segundo en cada uno de los tres cierres, el caso sin colisión, el caso
+   con colisión (corrección activa), el caso sin Fecha 1 registrada, una
+   prueba directa de la invariante contra seis escenarios de Fecha 1
+   (incluido el peor caso) y el escenario explícito "inscripción de último
+   minuto + predicción inicial inmediata".
+5. **Migración declarada y luego aplicada con autorización expresa** —
+   `prisma/schema.prisma`: tres campos nuevos en `Usuario`
+   (`reglamento_version_aceptada`, `aviso_datos_version_aceptada`,
+   `terminos_aceptados_en`, los tres nullable). SQL redactado a mano en
+   `prisma/migrations/20260720160000_aceptacion_reglamento/migration.sql` y
+   presentado sin aplicar en un primer turno; en el turno siguiente, con
+   autorización expresa del propietario, se aplicó con
+   `npx prisma migrate deploy`. **Ver la sección "Migración — declarada,
+   autorizada y aplicada" más abajo** para la verificación de
+   escritura/lectura real.
+6. **Aceptación explícita en el autorregistro** —
+   [src/components/auth/formulario-registro.tsx](../src/components/auth/formulario-registro.tsx):
+   checkbox obligatorio con enlace a `/reglamento`.
+   [src/actions/participante/registrar-usuario.ts](../src/actions/participante/registrar-usuario.ts):
+   valida `formData.get("acepta_terminos") === "on"` en el servidor — un
+   registro sin aceptación se rechaza con mensaje claro, **incluso con el
+   atributo `required` del checkbox eliminado del DOM por JavaScript**
+   (verificado en el navegador, ver abajo). Al aceptar, persiste
+   `VERSION_REGLAMENTO`, `VERSION_AVISO_DATOS`
+   ([src/lib/legal/version-reglamento.ts](../src/lib/legal/version-reglamento.ts))
+   y la marca temporal del servidor.
+7. **Ruta pública `/reglamento`** (nueva) — documento versionado con las 7
+   categorías de puntaje, D.1/D.2/D.3, cupo máximo (50), desempate D.6 +
+   subsidiario, reparto 90/10 y 50/30/20, la regla de elegibilidad al premio
+   con pago pendiente (ya confirmada en el código —
+   `src/lib/auth/participante.ts:8-10`, `[COMPLETAR] #3` del PRD: un pago
+   pendiente no bloquea las predicciones, pero solo los participantes con
+   pago validado aparecen en la tabla y optan al premio) y el aviso de
+   tratamiento de datos. **El aviso deja un `[COMPLETAR]` visible** para el
+   canal de contacto de derechos de acceso/rectificación/eliminación y el
+   tiempo de conservación de datos: ninguna decisión del propietario consta
+   en el código sobre esos dos puntos, así que no se inventaron. Enlazada
+   desde el pie de página.
+8. **Documentación** — `docs/manual-participante.md` actualizado con el
+   cierre de inscripciones al segundo exacto, la regla D.1 corregida, la
+   casilla obligatoria y la regla de elegibilidad con pago pendiente; enlaza
+   `/reglamento` como documento oficial.
+
+**Verificación real — los cinco comandos del protocolo:**
+
+| Comando | Resultado |
+| --- | --- |
+| `npm run lint` | `eslint .` sin diagnósticos; `LINT_EXIT=0`. |
+| `npx tsc --noEmit` | Sin salida de errores; `TSC_EXIT=0`. |
+| `npm run qa:motor` | 28 pruebas superadas (19 + 9 nuevas de frontera); `QA_MOTOR_EXIT=0`. |
+| `npm run build` | Next.js 16.2.10 compiló, generó 22 rutas App Router (incluye `/reglamento`, estática); `BUILD_EXIT=0`. Un primer intento falló por un error transitorio de red al descargar fuentes de Google Fonts — sin relación con este cambio; el reintento inmediato compiló limpio. |
+| `npm run qa:e2e` | Omitido de forma segura, igual que en eslabones anteriores: `QA_E2E_CONFIRMAR_BORRADO_LOCAL` no está definida. |
+
+**Salida transcrita de las 9 pruebas de frontera nuevas** (dentro de
+`npm run qa:motor`, sección "Plazos D.1/D.2/D.3 — fronteras al segundo"):
+
+```
+Plazos D.1/D.2/D.3 — fronteras al segundo (Eslabón 2: un único módulo, src/lib/time/plazos.ts, deriva las tres fechas críticas)
+  ✔ D.3 — 1s antes del cierre de inscripciones: abierta
+  ✔ D.3 — 1s después del cierre de inscripciones: cerrada
+  ✔ D.2 — 1s antes del cierre por partido: abierto
+  ✔ D.2 — 1s después del cierre por partido: cerrado
+  ✔ D.1 — sin colisión: cierre natural (Fecha 1 − 24h), frontera al segundo
+  ✔ D.1 — con colisión: cierre corregido al cierre de inscripciones, frontera al segundo
+  ✔ D.1 — sin Fecha 1 en el calendario: cierre null, formulario permanece cerrado
+  ✔ Invariante (criterio de aceptación): para cualquier Fecha 1, el cierre de predicción inicial nunca es anterior al cierre de inscripciones
+  ✔ Inscripción de último minuto + predicción inicial inmediata: siempre permitida
+
+QA MOTOR: 28 pruebas superadas ✅
+```
+
+**Tabla de las tres fechas críticas** (UTC y COT = UTC−5, separación en
+horas). D.3 es una constante fija; D.1 depende de la Fecha 1 que programe el
+administrador, así que se muestran dos escenarios ilustrativos (los mismos
+que prueba `qa:motor`) más el ejemplo de D.2, que es por partido, no global:
+
+| Fecha | UTC | COT | Separación desde D.3 |
+| --- | --- | --- | --- |
+| **D.3 — cierre de inscripciones** (fijo) | `2026-07-24T04:59:59.999Z` | `2026-07-23 23:59:59` | — |
+| D.1 — escenario A, **sin colisión** (Fecha 1 = D.3 + 30 h) | `2026-07-24T10:59:59.999Z` | `2026-07-24 05:59:59` | **+6 h** (rige el cierre natural, ya es posterior a D.3) |
+| D.1 — escenario B, **con colisión**, sin corregir *(solo para ilustrar el hallazgo — este valor ya no rige)* | `2026-07-23T07:59:59.999Z` | `2026-07-23 02:59:59` | **−21 h** — el fixture que motivó este eslabón: inscripción válida con predicción inicial ya cerrada |
+| D.1 — escenario B, **con colisión, corregido (rige)** | `2026-07-24T04:59:59.999Z` | `2026-07-23 23:59:59` | **0 h** — nunca antes de D.3, por construcción |
+| D.2 — ejemplo de partido (inicio `2026-08-01T20:00:00.000Z`) | `2026-08-01T19:00:00.000Z` | `2026-08-01 14:00:00` | 1 h antes del partido (no comparable con D.1/D.3: es por partido) |
+
+## Migración — declarada, autorizada y aplicada
+
+Se preparó primero sin aplicar (ver historial de este documento) y, tras
+autorización expresa del propietario en el turno siguiente, se aplicó contra
+la base de datos local `polla_qa`:
+
+- **Esquema** (`prisma/schema.prisma`, modelo `Usuario`): tres campos nuevos,
+  todos nullable —
+  `reglamento_version_aceptada String?`,
+  `aviso_datos_version_aceptada String?`,
+  `terminos_aceptados_en DateTime?`.
+- **SQL** (`prisma/migrations/20260720160000_aceptacion_reglamento/migration.sql`):
+
+  ```sql
+  -- AlterTable
+  ALTER TABLE "usuario" ADD COLUMN "reglamento_version_aceptada" TEXT,
+  ADD COLUMN "aviso_datos_version_aceptada" TEXT,
+  ADD COLUMN "terminos_aceptados_en" TIMESTAMP(3);
+  ```
+
+- **Aplicada con** `npx prisma migrate deploy`: "All migrations have been
+  successfully applied." `npx prisma migrate status` posterior confirmó
+  "Database schema is up to date!".
+- **Verificación de persistencia y consulta real** (no solo de que la
+  migración corrió): un script desechable creó un usuario de prueba con las
+  tres columnas nuevas pobladas, lo volvió a leer de la base de datos
+  confirmando los mismos valores (`reglamento_version_aceptada` y
+  `aviso_datos_version_aceptada` = `"2026-07-20"`,
+  `terminos_aceptados_en` con la marca de tiempo real) y lo eliminó — no
+  quedó dato de prueba en la base.
+- El registro real por el navegador no pudo probarse de punta a punta en
+  esta base porque el cupo local ya está en 50/50 (datos de pruebas
+  anteriores del proyecto, ajenos a este eslabón); el mensaje mostrado fue el
+  esperado de D.3 ("El cupo de 50 participantes está completo"), no un error
+  de esquema — confirma indirectamente que la escritura llegó más allá de la
+  validación de columnas.
+  Nota aparte, de la verificación previa a la aplicación: el motor Postgres
+  local reporta errores en español (`lc_messages = Spanish_Colombia.1252`),
+  y el parser de mensajes de Prisma (pensado para el formato en inglés)
+  extraía mal el nombre de columna del error P2022 (`meta.column: 'existe'`,
+  tomado de la frase en español "no existe la columna «…»"); quedó anotado
+  para no confundir a quien lea logs futuros con un error similar.
+
+**Criterios de aceptación:**
+
+- [x] No existe ninguna hora en la que la inscripción sea válida y la
+      predicción inicial esté cerrada — demostrado con la prueba de
+      invariante (6 escenarios de Fecha 1, incluido el peor caso) y con el
+      escenario explícito de inscripción de último minuto.
+- [x] Las tres fechas se derivan de un solo módulo — `grep` de
+      `calcularHoraCierrePredicciones|calcularCierrePrediccionInicial|estaAbiertaPrediccionInicial|estaAbiertoParaPrediccion|estaAbiertaInscripcion|FECHA_LIMITE_INSCRIPCION_UTC|VENTANA_CIERRE`
+      sobre `src/` solo devuelve `src/lib/time/plazos.ts` como definición;
+      los demás archivos solo importan.
+- [x] Un registro sin aceptación de términos es rechazado por el servidor —
+      verificado en el navegador incluso quitando el atributo `required` del
+      checkbox por JavaScript.
+- [x] La versión del reglamento aceptada queda persistida y es consultable —
+      migración aplicada y verificada por escritura + lectura real (ver
+      sección de arriba); consultable vía `usuario.reglamento_version_aceptada`
+      (Prisma Studio o cualquier consulta administrativa). No se agregó una
+      vista dedicada porque no se pidió.
+- [x] Los cinco comandos del protocolo en verde (con `qa:e2e` omitido de
+      forma segura, igual que en eslabones anteriores).
+
+**Riesgos que permanecen abiertos:** preguntas 2–4 y 6 de la línea base
+(composición de llaves, nóminas, medios de pago, autorización de E2E
+destructiva); el aviso de tratamiento de datos de `/reglamento` deja
+`[COMPLETAR]` el canal de contacto para derechos de acceso/rectificación/
+eliminación y el tiempo de conservación de datos tras el torneo — requiere
+decisión del propietario, no inventada aquí; y la limitación operativa ya
+documentada en `plazos.ts`: si el administrador no programa la Fecha 1 antes
+de que cierren las inscripciones, la predicción inicial permanece cerrada
+por falta de dato de referencia (no es una ambigüedad de cómputo, es una
+dependencia operativa).
+
+---
+
 ## Eslabón 1 — Seguridad y build
 
 Fecha: **2026-07-20** · Commit base: `7029663`

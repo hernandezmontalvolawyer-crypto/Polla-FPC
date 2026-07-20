@@ -103,6 +103,17 @@ model Usuario {
   cupo_autorizado_extra Boolean    @default(false)
   // Activo = pago validado + cupo vigente (regla D.3).
   activo                Boolean    @default(false)
+  // Aceptación explícita del reglamento y del aviso de tratamiento de datos
+  // (Eslabón 2, HU-P01): exigida en el servidor al autorregistrarse. Nula
+  // para cuentas creadas antes de esta exigencia (no hay versión que
+  // atribuirles retroactivamente — ver docs/bitacora-mejoras.md).
+  // Versión de docs/legal (src/lib/legal/version-reglamento.ts) al momento
+  // de la aceptación — ver /reglamento.
+  reglamento_version_aceptada  String?
+  // Versión del aviso de tratamiento de datos aceptada (misma fuente).
+  aviso_datos_version_aceptada String?
+  // Marca temporal (UTC) de la aceptación de ambos documentos.
+  terminos_aceptados_en        DateTime?
 
   rol                   Rol                 @relation(fields: [rol_id], references: [id])
   prediccion_inicial    PrediccionInicial?

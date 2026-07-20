@@ -3,13 +3,14 @@
 import type { ResultadoAccion } from "@/actions/tipos";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { VERSION_AVISO_DATOS, VERSION_REGLAMENTO } from "@/lib/legal/version-reglamento";
+import { ahoraUtc, formatearEnCot } from "@/lib/time/cot";
 import {
-  CUPO_MAXIMO,
   estaAbiertaInscripcion,
   FECHA_LIMITE_INSCRIPCION_UTC,
-} from "@/lib/validaciones/cupos";
+} from "@/lib/time/plazos";
+import { CUPO_MAXIMO } from "@/lib/validaciones/cupos";
 import { parseTexto } from "@/lib/validaciones/entrada";
-import { formatearEnCot } from "@/lib/time/cot";
 
 // HU-P01 — Autorregistro de participante. Pública (sin sesión): el
 // participante se registra, luego paga y el administrador valida (HU-A02).
@@ -19,6 +20,10 @@ import { formatearEnCot } from "@/lib/time/cot";
 //     criterio confirmado 2026-07-11).
 //   - Rechazo del registro 51+ (HU-P01): las excepciones las registra el
 //     administrador desde su panel (autorización expresa).
+//   - Aceptación explícita del reglamento y del aviso de tratamiento de
+//     datos (Eslabón 2): el checkbox deshabilitado/oculto en el cliente es
+//     solo cortesía — esta comprobación en el servidor es la que de verdad
+//     bloquea un registro sin aceptación, incluida una petición manipulada.
 export async function registrarUsuario(
   _estadoAnterior: ResultadoAccion,
   formData: FormData
@@ -53,6 +58,15 @@ export async function registrarUsuario(
     return { error: "Debes indicar un correo válido: es tu medio de acceso (magic link)." };
   }
 
+  const aceptaTerminos = formData.get("acepta_terminos");
+  if (aceptaTerminos !== "on") {
+    return {
+      error:
+        "Debes aceptar el reglamento y el aviso de tratamiento de datos personales para registrarte.",
+    };
+  }
+  const terminosAceptadosEn = ahoraUtc();
+
   try {
     await prisma.$transaction(
       async (tx) => {
@@ -80,6 +94,9 @@ export async function registrarUsuario(
             documento_identidad: documento,
             estado_pago: "pendiente",
             activo: false,
+            reglamento_version_aceptada: VERSION_REGLAMENTO,
+            aviso_datos_version_aceptada: VERSION_AVISO_DATOS,
+            terminos_aceptados_en: terminosAceptadosEn,
             rol: {
               connectOrCreate: {
                 where: { nombre: "participante" },

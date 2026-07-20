@@ -6,7 +6,8 @@ import {
 } from "@/components/admin/formulario-calendario";
 import { prisma } from "@/lib/db/prisma";
 import { etiquetaFase } from "@/lib/presentacion/etiquetas";
-import { estaAbiertoParaPrediccion, formatearEnCot } from "@/lib/time/cot";
+import { formatearEnCot } from "@/lib/time/cot";
+import { estaAbiertoParaPrediccion } from "@/lib/time/plazos";
 
 // Fixture completo del torneo: 19 + 6 + 2 = 27 partidos (README).
 const PARTIDOS_ESPERADOS: Record<Fase, number> = {

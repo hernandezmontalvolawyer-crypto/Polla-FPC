@@ -44,6 +44,18 @@ export function FormularioRegistro() {
           <input type="text" name="documento" />
         </label>
       </div>
+      <div className="form-row">
+        <label style={{ flexDirection: "row", alignItems: "flex-start", gap: "8px" }}>
+          <input type="checkbox" name="acepta_terminos" required style={{ marginTop: "3px" }} />
+          <span>
+            He leído y acepto el{" "}
+            <a href="/reglamento" target="_blank" rel="noopener noreferrer">
+              reglamento
+            </a>{" "}
+            y el aviso de tratamiento de datos personales.
+          </span>
+        </label>
+      </div>
       {estado.error && <p role="alert">{estado.error}</p>}
       <button type="submit" disabled={pendiente}>
         {pendiente ? "Registrando…" : "Registrarme"}

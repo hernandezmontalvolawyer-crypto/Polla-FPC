@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db/prisma";
 import { recalcularPuntajesPartido } from "@/lib/scoring/calcular-puntajes-partido";
 import { signoDeMarcador } from "@/lib/scoring/tipos";
-import { estaAbiertoParaPrediccion } from "@/lib/time/cot";
+import { estaAbiertoParaPrediccion } from "@/lib/time/plazos";
 import { parseGoles, parseId } from "@/lib/validaciones/entrada";
 
 // HU-A04 — Carga/edición manual del resultado oficial de un partido.

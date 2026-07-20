@@ -2,11 +2,17 @@
 
 ## 1. Registrarte
 
-1. Entra a **`/registro`** antes del **23 de julio de 2026, 11:59 p. m.**
+1. Entra a **`/registro`** antes del **23 de julio de 2026, 11:59:59 p. m.**
    (hora Colombia) y diligencia tus datos. El correo es tu llave de acceso.
-2. Paga la inscripción de **$50.000** según las instrucciones del
+2. Marca la casilla de aceptación del **[reglamento](/reglamento)** y del
+   aviso de tratamiento de datos personales: es obligatoria. Sin ella el
+   servidor rechaza el registro, aunque manipules el formulario — no es una
+   simple validación de pantalla.
+3. Paga la inscripción de **$50.000** según las instrucciones del
    administrador y espera a que él valide tu pago. Hasta entonces tu cupo
-   figura "pendiente".
+   figura "pendiente": puedes predecir con normalidad, pero **no apareces en
+   la tabla de posiciones ni compites por el premio** hasta que el
+   administrador valide tu pago (ver el reglamento, sección 6).
 
 ## 2. Entrar (sin contraseña)
 
@@ -19,8 +25,12 @@ En **`/prediccion-inicial`** eliges **campeón** (25 pts), **los 2 finalistas**
 (20 pts, solo si aciertas el par completo) y **los 8 clasificados a
 cuadrangulares** (10 pts por acierto).
 
-- Cierra **24 horas antes de la Fecha 1**. Después no hay envío ni edición,
-  sin excepciones — la hora la decide el servidor, no tu teléfono.
+- Cierra **24 horas antes de la Fecha 1, o en el cierre de inscripciones si
+  este es posterior** (lo que ocurra más tarde). Esta segunda condición
+  protege a quien se inscribe a último minuto: nunca te vas a quedar sin
+  poder enviar tu predicción inicial solo por haberte inscrito tarde. Fuera
+  de ese caso, no hay envío ni edición después del cierre, sin excepciones —
+  la hora la decide el servidor, no tu teléfono.
 - **La hora de tu envío es el desempate de toda la polla**: a igualdad de
   puntos gana quien la envió primero. Cada edición actualiza tu hora, así
   que editar a última hora te cuesta el desempate.
@@ -42,3 +52,10 @@ jugador de alguno de los dos equipos; los autogoles no cuentan).
   y tus horas de envío.
 - **`/tabla-posiciones`** (pública): posiciones con desglose por categoría.
   Se actualiza en cuanto el administrador carga cada resultado.
+
+## 6. El reglamento completo
+
+**`/reglamento`** es el documento oficial y versionado: las 7 categorías de
+puntaje, los tres cierres (D.1/D.2/D.3), el cupo máximo, el desempate D.6,
+el reparto del fondo de premios y el aviso de tratamiento de datos
+personales. Es el mismo documento que aceptaste al registrarte.

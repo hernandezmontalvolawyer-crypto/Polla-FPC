@@ -5,10 +5,8 @@ import type { ResultadoAccion } from "@/actions/tipos";
 import { registrarEvento } from "@/lib/auditoria/registrar-evento";
 import { requireAdmin } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db/prisma";
-import {
-  calcularHoraCierrePredicciones,
-  parsearFechaHoraCot,
-} from "@/lib/time/cot";
+import { parsearFechaHoraCot } from "@/lib/time/cot";
+import { calcularHoraCierrePredicciones } from "@/lib/time/plazos";
 import { parseId } from "@/lib/validaciones/entrada";
 
 // HU-A03 — Reprogramación de fecha/hora de un partido (aplazamientos).
