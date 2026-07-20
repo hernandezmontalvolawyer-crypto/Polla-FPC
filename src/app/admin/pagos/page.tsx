@@ -24,7 +24,7 @@ export default async function PaginaAdminPagos({
   return (
     <main>
       <header className="page-header">
-        <p className="eyebrow">Gestion de cupos</p>
+        <p className="eyebrow">Gestión de cupos</p>
         <h1>Inscripciones y pagos</h1>
         <p>
           Cupo activo: <strong>{activos} / 50</strong>. Las excepciones quedan
@@ -48,7 +48,7 @@ export default async function PaginaAdminPagos({
               <input type="email" name="correo" required />
             </label>
             <label>
-              Telefono
+              Teléfono
               <input type="tel" name="telefono" />
             </label>
             <button type="submit">Registrar</button>
@@ -96,10 +96,10 @@ export default async function PaginaAdminPagos({
                     </td>
                     <td>
                       <span className={`badge ${usuario.activo ? "" : "muted"}`}>
-                        {usuario.activo ? "Si" : "No"}
+                        {usuario.activo ? "Sí" : "No"}
                       </span>
                     </td>
-                    <td>{usuario.cupo_autorizado_extra ? "Si" : "No"}</td>
+                    <td>{usuario.cupo_autorizado_extra ? "Sí" : "No"}</td>
                     <td>
                       <div className="compact-actions">
                         <form action={validarPago}>
@@ -135,7 +135,7 @@ export default async function PaginaAdminPagos({
                             value={usuario.id}
                           />
                           <label>
-                            Justificacion
+                            Justificación
                             <input
                               type="text"
                               name="justificacion"

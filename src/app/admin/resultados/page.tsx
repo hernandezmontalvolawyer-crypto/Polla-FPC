@@ -17,16 +17,16 @@ export default async function PaginaAdminResultados() {
   return (
     <main>
       <header className="page-header">
-        <p className="eyebrow">Operacion deportiva</p>
+        <p className="eyebrow">Operación deportiva</p>
         <h1>Resultados oficiales</h1>
         <p>
-          Carga marcadores cuando las predicciones ya estan cerradas y dispara
-          recalculo automatico de puntajes.
+          Carga marcadores cuando las predicciones ya están cerradas y dispara el
+          recálculo automático de puntajes.
         </p>
       </header>
       {partidos.length === 0 ? (
         <section className="panel">
-          <p>No hay partidos en el calendario todavia.</p>
+          <p>No hay partidos en el calendario todavía.</p>
         </section>
       ) : (
         <section className="panel">
@@ -38,7 +38,7 @@ export default async function PaginaAdminResultados() {
                   <th>Partido</th>
                   <th>Inicio (COT)</th>
                   <th>Resultado</th>
-                  <th>Accion</th>
+                  <th>Acción</th>
                 </tr>
               </thead>
               <tbody>

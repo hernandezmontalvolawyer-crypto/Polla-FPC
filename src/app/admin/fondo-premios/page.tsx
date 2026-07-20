@@ -21,10 +21,10 @@ export default async function PaginaAdminFondoPremios() {
   return (
     <main>
       <header className="page-header">
-        <p className="eyebrow">Premiacion</p>
+        <p className="eyebrow">Premiación</p>
         <h1>Fondo de premios</h1>
         <p>
-          Calculo reproducible en vivo con distribucion 90/10 y podio 50/30/20.
+          Cálculo reproducible en vivo con distribución 90/10 y podio 50/30/20.
         </p>
       </header>
 
@@ -63,7 +63,7 @@ export default async function PaginaAdminFondoPremios() {
                 </td>
               </tr>
               <tr>
-                <td>Administracion y logistica (10%)</td>
+                <td>Administración y logística (10%)</td>
                 <td>{formatearCOP(fondo.montoAdministracion)}</td>
               </tr>
               <tr>
@@ -93,14 +93,14 @@ export default async function PaginaAdminFondoPremios() {
       </section>
 
       <section className="panel">
-        <h2>Ultima instantanea persistida</h2>
+        <h2>Última instantánea persistida</h2>
         {ultimaInstantanea ? (
           <p>
             {formatearEnCot(ultimaInstantanea.fecha_calculo)} COT - recaudo{" "}
             {formatearCOP(Number(ultimaInstantanea.total_recaudado))}.
           </p>
         ) : (
-          <p>Aun no hay instantaneas porque ningun pago ha sido procesado.</p>
+          <p>Aún no hay instantáneas porque ningún pago ha sido procesado.</p>
         )}
       </section>
     </main>

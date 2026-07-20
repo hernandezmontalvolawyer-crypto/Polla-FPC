@@ -5,20 +5,20 @@ import {
   FECHA_LIMITE_INSCRIPCION_UTC,
 } from "@/lib/validaciones/cupos";
 
-// HU-P01 - Registro e inscripcion. El estado abierto/cerrado se evalua en el
-// servidor en cada peticion; la Server Action vuelve a validar al enviar.
+// HU-P01 - Registro e inscripción. El estado abierto/cerrado se evalúa en el
+// servidor en cada petición; la Server Action vuelve a validar al enviar.
 export const dynamic = "force-dynamic";
 
 export default function PaginaRegistro() {
   const abierta = estaAbiertaInscripcion();
 
   return (
-    <main>
+    <main className="auth-shell">
       <header className="page-header">
-        <p className="eyebrow">Inscripcion</p>
+        <p className="eyebrow">Inscripción</p>
         <h1>Registro de participante</h1>
         <p>
-          Valor: <strong>$50.000</strong> · cupo maximo:{" "}
+          Valor: <strong>$50.000</strong> · cupo máximo:{" "}
           <strong>50 participantes</strong> · cierre:{" "}
           <strong>{formatearEnCot(FECHA_LIMITE_INSCRIPCION_UTC)} COT</strong>
         </p>

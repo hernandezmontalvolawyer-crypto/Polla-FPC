@@ -1,4 +1,6 @@
 import { FormularioPrediccionInicial } from "@/components/formularios-prediccion/formulario-prediccion-inicial";
+import { CuentaRegresiva } from "@/components/ui/cuenta-regresiva";
+import { EscudoEquipo } from "@/components/ui/escudo-equipo";
 import { getParticipanteActual } from "@/lib/auth/participante";
 import { prisma } from "@/lib/db/prisma";
 import { formatearEnCot } from "@/lib/time/cot";
@@ -25,26 +27,38 @@ export default async function PaginaPrediccionInicial() {
 
   const resumenEnviado = prediccion?.estado === "enviada" && (
     <section className="panel">
-      <h2>Tu prediccion enviada</h2>
+      <h2>Tu predicción enviada</h2>
       <p>
         Enviada el{" "}
         <strong>
           {prediccion.timestamp_envio
             ? `${formatearEnCot(prediccion.timestamp_envio)} COT`
-            : "-"}
+            : "—"}
         </strong>{" "}
         como criterio de desempate.
       </p>
       <div className="grid-cards">
         <article className="card">
-          <h3>Campeon</h3>
-          <p>{prediccion.campeon?.nombre ?? "-"}</p>
+          <h3>Campeón</h3>
+          <p
+            style={{ display: "flex", alignItems: "center", gap: "8px" }}
+          >
+            {prediccion.campeon && (
+              <EscudoEquipo
+                nombre={prediccion.campeon.nombre}
+                escudoUrl={prediccion.campeon.escudo_url}
+                tamano="sm"
+                campeon
+              />
+            )}
+            {prediccion.campeon?.nombre ?? "—"}
+          </p>
         </article>
         <article className="card">
           <h3>Finalistas</h3>
           <p>
-            {prediccion.finalista_1?.nombre ?? "-"} y{" "}
-            {prediccion.finalista_2?.nombre ?? "-"}
+            {prediccion.finalista_1?.nombre ?? "—"} y{" "}
+            {prediccion.finalista_2?.nombre ?? "—"}
           </p>
         </article>
         <article className="card">
@@ -59,15 +73,15 @@ export default async function PaginaPrediccionInicial() {
     return (
       <main>
         <header className="page-header">
-          <p className="eyebrow">Prediccion inicial</p>
-          <h1>Prediccion inicial</h1>
+          <p className="eyebrow">Categorías 1, 2 y 3</p>
+          <h1>Predicción inicial</h1>
         </header>
         <p role="alert">{estadoCierre.motivo}</p>
         {resumenEnviado || (
           <section className="panel">
             <p>
-              No enviaste prediccion inicial: quedas con 0 puntos en las
-              categorias de largo plazo.
+              No enviaste predicción inicial: quedas con 0 puntos en las
+              categorías de largo plazo.
             </p>
           </section>
         )}
@@ -78,16 +92,17 @@ export default async function PaginaPrediccionInicial() {
   return (
     <main>
       <header className="page-header">
-        <p className="eyebrow">Categorias 1, 2 y 3</p>
-        <h1>Prediccion inicial</h1>
+        <p className="eyebrow">Categorías 1, 2 y 3</p>
+        <h1>Predicción inicial</h1>
         <p>
           Formulario abierto hasta el{" "}
-          <strong>{formatearEnCot(estadoCierre.cierre)} COT</strong>. El cierre
-          se calcula con la hora del servidor.
+          <strong>{formatearEnCot(estadoCierre.cierre)} COT</strong> ·{" "}
+          <CuentaRegresiva cierreIso={estadoCierre.cierre.toISOString()} />
         </p>
       </header>
       {resumenEnviado}
       <section className="panel">
+        <h2>{prediccion?.estado === "enviada" ? "Editar predicción" : "Arma tu quiniela"}</h2>
         <FormularioPrediccionInicial
           equipos={equipos.map((e) => ({ id: e.id, nombre: e.nombre }))}
           prediccionActual={

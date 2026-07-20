@@ -23,7 +23,7 @@ export default async function PaginaAdminFases() {
         <p className="eyebrow">Hitos oficiales</p>
         <h1>Fases del torneo</h1>
         <p>
-          Marca clasificados, finalistas y campeon para recalcular categorias de
+          Marca clasificados, finalistas y campeón para recalcular categorías de
           largo plazo.
         </p>
       </header>
@@ -46,14 +46,14 @@ export default async function PaginaAdminFases() {
           </p>
         </article>
         <article className="card">
-          <h3>Campeon oficial</h3>
+          <h3>Campeón oficial</h3>
           <p>{hitos?.campeon?.nombre ?? "Sin marcar"}</p>
         </article>
       </section>
 
       {equipos.length === 0 ? (
         <section className="panel">
-          <p>No hay equipos cargados todavia.</p>
+          <p>No hay equipos cargados todavía.</p>
         </section>
       ) : (
         <>

@@ -12,11 +12,11 @@ export default async function PaginaAdminResultado({
         <h1>Partido {partidoId}</h1>
         <p>
           Al guardar un resultado se recalculan los puntajes y se registra la
-          auditoria correspondiente.
+          auditoría correspondiente.
         </p>
       </header>
       <section className="panel">
-        <p role="status">Formulario pendiente de implementacion.</p>
+        <p role="status">Formulario pendiente de implementación.</p>
       </section>
     </main>
   );

@@ -1,6 +1,16 @@
 import Link from "next/link";
+import { PiePagina } from "@/components/ui/pie-pagina";
+import { NavSuperior, type EnlaceNav } from "@/components/ui/navegacion";
 
-// Rutas publicas: no requieren sesion.
+const ENLACES: EnlaceNav[] = [
+  { href: "/tabla-posiciones", texto: "Tabla", icono: "tabla" },
+  { href: "/premios", texto: "Premios", icono: "premios" },
+  { href: "/reglas", texto: "Reglas", icono: "reglas" },
+  { href: "/registro", texto: "Registro", icono: "registro" },
+  { href: "/login", texto: "Ingresar", icono: "ingresar", cta: true },
+];
+
+// Rutas públicas: no requieren sesión.
 export default function LayoutPublico({
   children,
 }: Readonly<{
@@ -17,17 +27,11 @@ export default function LayoutPublico({
               <span className="brand-subtitle">Liga BetPlay Dimayor II 2026</span>
             </span>
           </Link>
-          <nav className="nav-links" aria-label="Navegacion publica">
-            <Link href="/tabla-posiciones">Tabla</Link>
-            <Link href="/login">Login</Link>
-            <Link href="/registro">Registro</Link>
-          </nav>
+          <NavSuperior enlaces={ENLACES} etiqueta="Navegación pública" />
         </div>
       </header>
       {children}
-      <footer className="app-footer">
-        Predicciones, puntajes y administracion de torneo con hora oficial COT.
-      </footer>
+      <PiePagina />
     </div>
   );
 }

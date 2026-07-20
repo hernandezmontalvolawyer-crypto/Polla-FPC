@@ -1,8 +1,9 @@
-import Link from "next/link";
+import { CalendarClock } from "lucide-react";
+import { TarjetaPartido } from "@/components/ui/tarjeta-partido";
+import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { getParticipanteActual } from "@/lib/auth/participante";
 import { prisma } from "@/lib/db/prisma";
 import { etiquetaFase } from "@/lib/presentacion/etiquetas";
-import { formatearEnCot } from "@/lib/time/cot";
 import { obtenerEstadoPrediccionPartido } from "@/lib/validaciones/cierre-formulario";
 
 export const dynamic = "force-dynamic";
@@ -13,15 +14,53 @@ export default async function PaginaPartidos() {
   const [partidos, predicciones] = await Promise.all([
     prisma.partido.findMany({
       orderBy: { fecha_hora_partido: "asc" },
-      include: { equipo_local: true, equipo_visitante: true },
+      include: {
+        equipo_local: true,
+        equipo_visitante: true,
+        resultado_oficial: true,
+      },
     }),
     prisma.prediccionPartido.findMany({
       where: { usuario_id: usuario.id },
-      select: { partido_id: true },
+      select: {
+        partido_id: true,
+        goles_local_predicho: true,
+        goles_visitante_predicho: true,
+      },
     }),
   ]);
 
-  const partidosConPrediccion = new Set(predicciones.map((p) => p.partido_id));
+  const prediccionPorPartido = new Map(
+    predicciones.map((p) => [p.partido_id, p])
+  );
+
+  // Agrupa por fase + jornada respetando el orden cronológico.
+  const grupos: Array<{ clave: string; titulo: string; items: typeof partidos }> =
+    [];
+  for (const partido of partidos) {
+    const clave = `${partido.fase}-${partido.jornada}-${partido.grupo ?? ""}`;
+    const ultimo = grupos[grupos.length - 1];
+    if (ultimo?.clave === clave) {
+      ultimo.items.push(partido);
+    } else {
+      grupos.push({
+        clave,
+        titulo: `${etiquetaFase(partido.fase)} · Jornada ${partido.jornada}${
+          partido.grupo ? ` · Grupo ${partido.grupo}` : ""
+        }`,
+        items: [partido],
+      });
+    }
+  }
+
+  const abiertos = partidos.filter(
+    (p) => obtenerEstadoPrediccionPartido(p).abierto
+  ).length;
+  const pendientes = partidos.filter(
+    (p) =>
+      obtenerEstadoPrediccionPartido(p).abierto &&
+      !prediccionPorPartido.has(p.id)
+  ).length;
 
   return (
     <main>
@@ -29,65 +68,96 @@ export default async function PaginaPartidos() {
         <p className="eyebrow">Zona participante</p>
         <h1>Partidos</h1>
         <p>
-          Consulta cierres oficiales en COT y entra a cada partido para guardar
-          o editar tu pronostico antes del bloqueo.
+          Entra a cada partido para guardar o editar tu pronóstico. Cada uno
+          cierra 1 hora antes del inicio, con la hora oficial del servidor
+          (COT).
         </p>
       </header>
+
+      {partidos.length > 0 && (
+        <section className="metric-grid" aria-label="Resumen de pronósticos">
+          <article className="metric">
+            <strong className="numero">{partidos.length}</strong>
+            <span>Partidos en el calendario</span>
+          </article>
+          <article className="metric">
+            <strong className="numero">{abiertos}</strong>
+            <span>Con predicciones abiertas</span>
+          </article>
+          <article
+            className={pendientes > 0 ? "metric metric-oro" : "metric"}
+          >
+            <strong className="numero">{pendientes}</strong>
+            <span>Te faltan por pronosticar</span>
+          </article>
+        </section>
+      )}
+
       {partidos.length === 0 ? (
         <section className="panel">
-          <p>El administrador aun no ha publicado el calendario.</p>
+          <EstadoVacio
+            icono={CalendarClock}
+            titulo="Calendario en camino"
+            mensaje="El administrador aún no ha publicado el calendario del torneo. Vuelve pronto para lanzar tus pronósticos."
+          />
         </section>
       ) : (
-        <section className="panel">
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Fase</th>
-                  <th>Jornada</th>
-                  <th>Partido</th>
-                  <th>Inicio (COT)</th>
-                  <th>Cierre</th>
-                  <th>Estado</th>
-                  <th>Tu prediccion</th>
-                </tr>
-              </thead>
-              <tbody>
-                {partidos.map((partido) => {
-                  const abierto = obtenerEstadoPrediccionPartido(partido).abierto;
-                  const enviada = partidosConPrediccion.has(partido.id);
-                  return (
-                    <tr key={partido.id}>
-                      <td>{etiquetaFase(partido.fase)}</td>
-                      <td>
-                        {partido.jornada}
-                        {partido.grupo ? ` (Grupo ${partido.grupo})` : ""}
-                      </td>
-                      <td>
-                        <Link href={`/partidos/${partido.id}`}>
-                          <strong>{partido.equipo_local.nombre}</strong> vs{" "}
-                          <strong>{partido.equipo_visitante.nombre}</strong>
-                        </Link>
-                      </td>
-                      <td>{formatearEnCot(partido.fecha_hora_partido)}</td>
-                      <td>{formatearEnCot(partido.hora_cierre_predicciones)}</td>
-                      <td>
-                        <span className={`badge ${abierto ? "" : "muted"}`}>
-                          {abierto ? "Abierta" : "Cerrada"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`badge ${enviada ? "" : "warning"}`}>
-                          {enviada ? "Enviada" : "Sin enviar"}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        grupos.map((grupo) => (
+          <section key={grupo.clave} aria-label={grupo.titulo}>
+            <div className="grupo-jornada">
+              <h2>{grupo.titulo}</h2>
+            </div>
+            <div className="grid-partidos">
+              {grupo.items.map((partido) => {
+                const abierto = obtenerEstadoPrediccionPartido(partido).abierto;
+                const prediccion = prediccionPorPartido.get(partido.id);
+                return (
+                  <TarjetaPartido
+                    key={partido.id}
+                    faseEtiqueta={`J${partido.jornada}${partido.grupo ? ` · Grupo ${partido.grupo}` : ""}`}
+                    local={{
+                      nombre: partido.equipo_local.nombre,
+                      escudoUrl: partido.equipo_local.escudo_url,
+                    }}
+                    visitante={{
+                      nombre: partido.equipo_visitante.nombre,
+                      escudoUrl: partido.equipo_visitante.escudo_url,
+                    }}
+                    fechaHora={partido.fecha_hora_partido}
+                    cierre={partido.hora_cierre_predicciones}
+                    abierto={abierto}
+                    href={`/partidos/${partido.id}`}
+                    resultado={
+                      partido.resultado_oficial
+                        ? {
+                            golesLocal:
+                              partido.resultado_oficial.goles_local_real,
+                            golesVisitante:
+                              partido.resultado_oficial.goles_visitante_real,
+                          }
+                        : null
+                    }
+                    prediccion={
+                      prediccion
+                        ? {
+                            golesLocal: prediccion.goles_local_predicho,
+                            golesVisitante: prediccion.goles_visitante_predicho,
+                          }
+                        : null
+                    }
+                    accion={
+                      abierto
+                        ? prediccion
+                          ? "Editar pronóstico"
+                          : "Pronosticar"
+                        : "Ver detalle"
+                    }
+                  />
+                );
+              })}
+            </div>
+          </section>
+        ))
       )}
     </main>
   );

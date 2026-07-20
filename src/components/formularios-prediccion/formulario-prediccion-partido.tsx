@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { Minus, Plus } from "lucide-react";
 import { enviarPrediccionPartido } from "@/actions/participante/enviar-prediccion-partido";
 import type { ResultadoAccion } from "@/actions/tipos";
 
@@ -21,7 +22,65 @@ type Props = {
 
 const estadoInicial: ResultadoAccion = {};
 
-// Formulario HU-P04. La validacion vinculante ocurre en la Server Action.
+// Stepper de goles: control táctil con botones +/− sobre el mismo input
+// numérico que envía el formulario (la Server Action sigue validando).
+function StepperGoles({
+  name,
+  etiqueta,
+  valorInicial,
+}: {
+  name: string;
+  etiqueta: string;
+  valorInicial: number | null;
+}) {
+  const [valor, setValor] = useState<number | "">(valorInicial ?? "");
+
+  const ajustar = (delta: number) =>
+    setValor((previo) => {
+      const base = previo === "" ? (delta > 0 ? -1 : 1) : previo;
+      return Math.max(0, Math.min(99, base + delta));
+    });
+
+  return (
+    <label>
+      {etiqueta}
+      <div className="stepper">
+        <button
+          type="button"
+          onClick={() => ajustar(-1)}
+          aria-label={`Restar un gol a ${etiqueta}`}
+        >
+          <Minus size={18} aria-hidden="true" />
+        </button>
+        <input
+          type="number"
+          name={name}
+          min={0}
+          max={99}
+          required
+          inputMode="numeric"
+          value={valor}
+          onChange={(e) =>
+            setValor(
+              e.target.value === ""
+                ? ""
+                : Math.max(0, Math.min(99, Number(e.target.value)))
+            )
+          }
+        />
+        <button
+          type="button"
+          onClick={() => ajustar(1)}
+          aria-label={`Sumar un gol a ${etiqueta}`}
+        >
+          <Plus size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </label>
+  );
+}
+
+// Formulario HU-P04. La validación vinculante ocurre en la Server Action.
 export function FormularioPrediccionPartido({
   partidoId,
   nombreLocal,
@@ -40,40 +99,31 @@ export function FormularioPrediccionPartido({
       <input type="hidden" name="partido_id" value={partidoId} />
 
       <fieldset>
-        <legend>Marcador exacto</legend>
+        <legend>Marcador exacto (5 pts)</legend>
         <div className="score-form-row">
-          <label>
-            {nombreLocal}
-            <input
-              type="number"
-              name="goles_local"
-              min={0}
-              max={99}
-              required
-              defaultValue={prediccionActual?.golesLocal ?? ""}
-            />
-          </label>
-          <label>
-            {nombreVisitante}
-            <input
-              type="number"
-              name="goles_visitante"
-              min={0}
-              max={99}
-              required
-              defaultValue={prediccionActual?.golesVisitante ?? ""}
-            />
-          </label>
+          <StepperGoles
+            name="goles_local"
+            etiqueta={nombreLocal}
+            valorInicial={prediccionActual?.golesLocal ?? null}
+          />
+          <span className="separador" aria-hidden="true">
+            :
+          </span>
+          <StepperGoles
+            name="goles_visitante"
+            etiqueta={nombreVisitante}
+            valorInicial={prediccionActual?.golesVisitante ?? null}
+          />
         </div>
       </fieldset>
 
       <fieldset>
-        <legend>Goleador (opcional)</legend>
+        <legend>Goleador (2 pts, opcional)</legend>
         <select
           name="goleador"
           defaultValue={prediccionActual?.goleadorId ?? ""}
         >
-          <option value="">Sin prediccion de goleador</option>
+          <option value="">Sin predicción de goleador</option>
           <optgroup label={nombreLocal}>
             {jugadoresLocal.map((jugador) => (
               <option key={jugador.id} value={jugador.id}>
@@ -94,12 +144,12 @@ export function FormularioPrediccionPartido({
       {estado.error && <p role="alert">{estado.error}</p>}
       {estado.exito && (
         <p role="status">
-          Prediccion guardada. Puedes editarla hasta 1 hora antes del partido.
+          Predicción guardada. Puedes editarla hasta 1 hora antes del partido.
         </p>
       )}
 
       <button type="submit" disabled={pendiente}>
-        {pendiente ? "Guardando..." : "Guardar prediccion"}
+        {pendiente ? "Guardando…" : "Guardar predicción"}
       </button>
     </form>
   );

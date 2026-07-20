@@ -1,88 +1,145 @@
+import { Users } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
+import { EstadoVacio } from "@/components/ui/estado-vacio";
+import { Podio } from "@/components/ui/podio";
+import { getUsuarioSesion } from "@/lib/auth/session";
+import { prisma } from "@/lib/db/prisma";
 import {
   CATEGORIAS_ORDENADAS,
   obtenerTablaPosiciones,
 } from "@/lib/scoring/tabla-general";
 
-// HU-P05 - Tabla de posiciones publica con desglose por categoria.
+// HU-P05 - Tabla de posiciones pública con desglose por categoría.
 export const dynamic = "force-dynamic";
 
 const ENCABEZADOS: Record<(typeof CATEGORIAS_ORDENADAS)[number], string> = {
-  campeon: "Campeon",
+  campeon: "Campeón",
   finalistas: "Finalistas",
   clasificados_cuadrangulares: "Clasificados",
-  resultado_exacto: "Resultado exacto",
+  resultado_exacto: "Exacto",
   ganador_partido: "Ganador",
   goleador: "Goleador",
 };
+
+// Identifica la fila del visitante autenticado para resaltarla (la página
+// sigue siendo pública: sin sesión simplemente no se resalta nada).
+async function obtenerMiUsuarioId(): Promise<number | null> {
+  try {
+    const sesion = await getUsuarioSesion();
+    if (!sesion?.email) {
+      return null;
+    }
+    const usuario = await prisma.usuario.findUnique({
+      where: { correo: sesion.email },
+      select: { id: true },
+    });
+    return usuario?.id ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export default async function PaginaTablaPosiciones() {
   if (!process.env.DATABASE_URL) {
     return (
       <main>
         <header className="page-header">
-          <p className="eyebrow">Ranking publico</p>
+          <p className="eyebrow">Ranking público</p>
           <h1>Tabla de posiciones</h1>
         </header>
         <p role="alert">
-          La base de datos aun no esta configurada: falta DATABASE_URL.
+          La base de datos aún no está configurada: falta DATABASE_URL.
         </p>
       </main>
     );
   }
 
-  const filas = await obtenerTablaPosiciones();
+  const [filas, miUsuarioId] = await Promise.all([
+    obtenerTablaPosiciones(),
+    obtenerMiUsuarioId(),
+  ]);
 
   return (
     <main>
       <header className="page-header">
-        <p className="eyebrow">Ranking publico</p>
+        <p className="eyebrow">Ranking público</p>
         <h1>Tabla de posiciones</h1>
         <p>
-          Clasificacion general con desglose por categoria. Los empates se
-          resuelven por el envio mas temprano de la prediccion inicial y, si
-          persisten, por mas aciertos de marcador exacto.
+          Clasificación general con desglose por categoría. Los empates se
+          resuelven por el envío más temprano de la predicción inicial y, si
+          persisten, por más aciertos de marcador exacto.
         </p>
       </header>
 
       {filas.length === 0 ? (
         <section className="panel">
-          <p>Aun no hay participantes activos con pago validado en la polla.</p>
+          <EstadoVacio
+            icono={Users}
+            titulo="La tabla arranca pronto"
+            mensaje="Aún no hay participantes activos con pago validado. Cuando el administrador valide las inscripciones, el ranking aparecerá aquí."
+            cta={{ href: "/registro", texto: "Quiero participar" }}
+          />
         </section>
       ) : (
-        <section className="panel">
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Participante</th>
-                  {CATEGORIAS_ORDENADAS.map((categoria) => (
-                    <th key={categoria}>{ENCABEZADOS[categoria]}</th>
-                  ))}
-                  <th>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filas.map((fila, indice) => (
-                  <tr key={fila.usuarioId}>
-                    <td>
-                      <span className="badge">{indice + 1}</span>
-                    </td>
-                    <td>
-                      <strong>{fila.nombre}</strong>
-                    </td>
+        <>
+          <Podio
+            primero={filas[0]}
+            segundo={filas[1]}
+            tercero={filas[2]}
+          />
+
+          <section aria-label="Clasificación completa">
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Participante</th>
                     {CATEGORIAS_ORDENADAS.map((categoria) => (
-                      <td key={categoria}>{fila.puntos[categoria]}</td>
+                      <th key={categoria}>{ENCABEZADOS[categoria]}</th>
                     ))}
-                    <td>
-                      <strong>{fila.total}</strong>
-                    </td>
+                    <th>Total</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                </thead>
+                <tbody>
+                  {filas.map((fila, indice) => {
+                    const posicion = indice + 1;
+                    const esMia = fila.usuarioId === miUsuarioId;
+                    return (
+                      <tr
+                        key={fila.usuarioId}
+                        className={esMia ? "fila-yo" : undefined}
+                      >
+                        <td>
+                          <span
+                            className={`pos${posicion <= 3 ? ` pos-${posicion}` : ""}`}
+                          >
+                            {posicion}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="celda-participante">
+                            <Avatar nombre={fila.nombre} />
+                            <span className="quien">
+                              <strong>{fila.nombre}</strong>
+                              {esMia && <small>Tú</small>}
+                            </span>
+                          </span>
+                        </td>
+                        {CATEGORIAS_ORDENADAS.map((categoria) => (
+                          <td key={categoria} className="numero">
+                            {fila.puntos[categoria]}
+                          </td>
+                        ))}
+                        <td className="total numero">{fila.total}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
       )}
     </main>
   );

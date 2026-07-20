@@ -16,7 +16,7 @@ const PARTIDOS_ESPERADOS: Record<Fase, number> = {
 };
 const FASES: Fase[] = ["fase_1", "fase_2", "fase_3"];
 
-// HU-A03 - Gestion del calendario de los 27 partidos del torneo: alta,
+// HU-A03 - Gestión del calendario de los 27 partidos del torneo: alta,
 // reprogramacion (recalcula el cierre de predicciones) y eliminacion segura.
 export default async function PaginaAdminCalendario() {
   const [partidos, equipos] = await Promise.all([

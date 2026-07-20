@@ -33,7 +33,7 @@ function FormularioLoginLocal() {
         />
       </label>
       <button type="submit" disabled={pendiente}>
-        {pendiente ? "Ingresando..." : "Ingresar"}
+        {pendiente ? "Ingresando…" : "Ingresar"}
       </button>
       {estado.error && <p role="alert">{estado.error}</p>}
       <p className="eyebrow">Modo de acceso local (sin correo de enlace)</p>
@@ -67,7 +67,7 @@ export function FormularioLogin({ supabaseConfigurado, modoLocal }: Props) {
       }
       setEstado("enviado");
     } catch {
-      setMensajeError("No fue posible contactar el servicio de autenticacion.");
+      setMensajeError("No fue posible contactar el servicio de autenticación.");
       setEstado("error");
     }
   }
@@ -78,7 +78,7 @@ export function FormularioLogin({ supabaseConfigurado, modoLocal }: Props) {
     }
     return (
       <p role="alert">
-        La autenticacion aun no esta configurada en este entorno: faltan las
+        La autenticación aún no está configurada en este entorno: faltan las
         credenciales de Supabase.
       </p>
     );
@@ -87,7 +87,7 @@ export function FormularioLogin({ supabaseConfigurado, modoLocal }: Props) {
   if (estado === "enviado") {
     return (
       <p role="status">
-        Revisa tu correo: enviamos un enlace de acceso de un solo uso. Abrelo
+        Revisa tu correo: enviamos un enlace de acceso de un solo uso. Ábrelo
         en este mismo dispositivo.
       </p>
     );
@@ -106,7 +106,7 @@ export function FormularioLogin({ supabaseConfigurado, modoLocal }: Props) {
         />
       </label>
       <button type="submit" disabled={estado === "enviando"}>
-        {estado === "enviando" ? "Enviando..." : "Enviarme enlace de acceso"}
+        {estado === "enviando" ? "Enviando…" : "Enviarme enlace de acceso"}
       </button>
       {estado === "error" && <p role="alert">{mensajeError}</p>}
     </form>

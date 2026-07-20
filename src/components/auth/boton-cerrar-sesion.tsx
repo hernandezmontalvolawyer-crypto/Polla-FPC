@@ -12,7 +12,7 @@ export async function BotonCerrarSesion() {
   return (
     <form action={cerrarSesion} className="compact-actions">
       <button type="submit" className="button secondary">
-        Salir
+        Cerrar sesión
       </button>
     </form>
   );

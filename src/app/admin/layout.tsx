@@ -1,11 +1,22 @@
 import Link from "next/link";
 import { BotonCerrarSesion } from "@/components/auth/boton-cerrar-sesion";
+import { NavLateral, type EnlaceNav } from "@/components/ui/navegacion";
 import { requireAdmin } from "@/lib/auth/guards";
 
-// El guard consulta sesion y base de datos en cada peticion.
+// El guard consulta sesión y base de datos en cada petición.
 export const dynamic = "force-dynamic";
 
-// HU-A01 - Panel exclusivo de administracion. La autorizacion se valida en el
+const ENLACES: EnlaceNav[] = [
+  { href: "/admin", texto: "Inicio", icono: "inicio" },
+  { href: "/admin/pagos", texto: "Pagos y cupos", icono: "pagos" },
+  { href: "/admin/calendario", texto: "Calendario", icono: "partidos" },
+  { href: "/admin/resultados", texto: "Resultados", icono: "tabla" },
+  { href: "/admin/fases", texto: "Fases del torneo", icono: "fases" },
+  { href: "/admin/fondo-premios", texto: "Fondo de premios", icono: "fondo" },
+  { href: "/admin/auditoria", texto: "Auditoría", icono: "auditoria" },
+];
+
+// HU-A01 - Panel exclusivo de administración. La autorización se valida en el
 // servidor (rol en BD + ADMIN_EMAILS), nunca solo en el frontend.
 export default async function LayoutAdmin({
   children,
@@ -24,21 +35,24 @@ export default async function LayoutAdmin({
               <span className="brand-subtitle">Panel administrativo</span>
             </span>
           </Link>
-          <nav className="nav-links" aria-label="Navegacion admin">
-            <Link href="/admin">Inicio</Link>
-            <Link href="/admin/pagos">Pagos</Link>
-            <Link href="/admin/calendario">Calendario</Link>
-            <Link href="/admin/resultados">Resultados</Link>
-            <Link href="/admin/fases">Fases</Link>
-            <Link href="/admin/fondo-premios">Premios</Link>
-            <Link href="/admin/auditoria">Auditoria</Link>
-            <BotonCerrarSesion />
-          </nav>
+          <Link className="button secondary" href="/">
+            Ver sitio público
+          </Link>
         </div>
       </header>
-      {children}
-      <footer className="app-footer">
-        Panel protegido con validacion server-side y bitacora de auditoria.
+      <div className="admin-shell">
+        <aside className="sidebar">
+          <NavLateral enlaces={ENLACES} etiqueta="Navegación admin" />
+          <BotonCerrarSesion />
+        </aside>
+        {children}
+      </div>
+      <footer className="app-footer-legal">
+        <div>
+          <span>
+            Panel protegido con validación server-side y bitácora de auditoría.
+          </span>
+        </div>
       </footer>
     </div>
   );

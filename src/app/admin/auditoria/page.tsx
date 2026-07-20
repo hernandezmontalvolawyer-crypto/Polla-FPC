@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { formatearEnCot } from "@/lib/time/cot";
 
-// HU-A07 - Bitacora de auditoria visible solo para el administrador.
+// HU-A07 - Bitácora de auditoría visible solo para el administrador.
 export default async function PaginaAdminAuditoria() {
   const eventos = await prisma.bitacoraAuditoria.findMany({
     orderBy: { timestamp: "desc" },
@@ -13,15 +13,15 @@ export default async function PaginaAdminAuditoria() {
     <main>
       <header className="page-header">
         <p className="eyebrow">Trazabilidad</p>
-        <h1>Bitacora de auditoria</h1>
+        <h1>Bitácora de auditoría</h1>
         <p>
-          Ultimos 200 eventos administrativos con entidad afectada y valores
-          antes/despues.
+          Últimos 200 eventos administrativos con entidad afectada y valores
+          antes/después.
         </p>
       </header>
       {eventos.length === 0 ? (
         <section className="panel">
-          <p>Sin eventos registrados todavia.</p>
+          <p>Sin eventos registrados todavía.</p>
         </section>
       ) : (
         <section className="panel">
@@ -31,7 +31,7 @@ export default async function PaginaAdminAuditoria() {
                 <tr>
                   <th>Fecha (COT)</th>
                   <th>Administrador</th>
-                  <th>Accion</th>
+                  <th>Acción</th>
                   <th>Entidad</th>
                   <th>Valor anterior</th>
                   <th>Valor nuevo</th>

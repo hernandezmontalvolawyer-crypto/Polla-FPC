@@ -16,8 +16,8 @@ export function FormularioRegistro() {
   if (estado.exito) {
     return (
       <p role="status">
-        Registro recibido: tu cupo queda pendiente de validacion de pago. Ya
-        puedes <a href="/login">iniciar sesion</a> con tu correo.
+        Registro recibido: tu cupo queda pendiente de validación de pago. Ya
+        puedes <a href="/login">iniciar sesión</a> con tu correo.
       </p>
     );
   }
@@ -36,7 +36,7 @@ export function FormularioRegistro() {
       </div>
       <div className="form-row">
         <label>
-          Telefono
+          Teléfono
           <input type="tel" name="telefono" />
         </label>
         <label>
@@ -46,7 +46,7 @@ export function FormularioRegistro() {
       </div>
       {estado.error && <p role="alert">{estado.error}</p>}
       <button type="submit" disabled={pendiente}>
-        {pendiente ? "Registrando..." : "Registrarme"}
+        {pendiente ? "Registrando…" : "Registrarme"}
       </button>
     </form>
   );
