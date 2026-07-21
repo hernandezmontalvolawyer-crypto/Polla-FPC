@@ -1,0 +1,75 @@
+name: CI
+
+# Convierte "los cinco comandos del protocolo en verde" en un chequeo
+# mecánico, no en una promesa de honor (Eslabón 0, docs/despliegue.md,
+# sección "Procedimiento de cambios en producción"). Corre en cada push y en
+# cada pull request contra main; con la protección de rama documentada en
+# docs/despliegue.md, GitHub bloquea la fusión mientras este flujo no pase.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  protocolo:
+    runs-on: ubuntu-latest
+
+    # Base de datos efímera, exclusiva de esta ejecución — nunca comparte
+    # infraestructura con producción ni con la BD local de QA del propietario.
+    # El nombre "test" satisface la comprobación de seguridad de
+    # scripts/qa-e2e-db.ts (solo corre contra host local y BD con "qa"/"test"
+    # en el nombre), así que qa:e2e puede correr aquí sin riesgo real.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/test
+      ADMIN_EMAILS: ci-admin@example.com
+      AUTH_MODO_LOCAL: "1"
+      AUTH_MODO_LOCAL_SECRETO: ci-secreto-de-treinta-y-dos-caracteres-o-mas
+      TIMEZONE: America/Bogota
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      QA_E2E_CONFIRMAR_BORRADO_LOCAL: CONFIRMO_BORRADO_QA_LOCAL
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias (incluye prisma generate vía postinstall)
+        run: npm ci
+
+      - name: Aplicar migraciones sobre la BD efímera de CI
+        run: npx prisma migrate deploy
+
+      - name: 1/5 — Lint
+        run: npm run lint
+
+      - name: 2/5 — Verificación de tipos
+        run: npx tsc --noEmit
+
+      - name: 3/5 — Motor de puntuación (pruebas puras)
+        run: npm run qa:motor
+
+      - name: 4/5 — Build de producción
+        run: npm run build
+
+      - name: 5/5 — QA end-to-end contra la BD efímera de CI
+        run: npm run qa:e2e

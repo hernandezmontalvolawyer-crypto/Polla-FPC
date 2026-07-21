@@ -235,6 +235,243 @@ donde una semana sin tráfico real es plausible.
    indicador 5 de `/admin/salud`, "Último keep-alive registrado" — si tiene
    más de 2 días de antigüedad, algo dejó de correr).
 
+## 8. Procedimiento de cambios en producción durante el torneo
+
+Rige desde la apertura de inscripciones (~23 de julio de 2026) hasta el
+cierre del torneo (~4 meses después). El sistema tiene un único
+administrador — un punto de falla humano durante toda esa ventana — y
+custodia predicciones selladas, pagos y el fondo de premios: ningún cambio
+en `main` debe poder romper el sistema para hasta 50 participantes ni
+arriesgar esos datos sin que exista, primero, un respaldo verificado.
+
+### 8.1 Protección de la rama `main`
+
+Configúrala una sola vez, al crear el repositorio en GitHub (paso 2 de esta
+guía) — **GitHub → tu repositorio → Settings → Branches → Add branch
+protection rule**, patrón `main`:
+
+- **"Require a pull request before merging"** activado. Incluso trabajando
+  en solitario, esto obliga a abrir una pull request contra uno mismo en vez
+  de empujar directo a `main` — deja un registro y un punto de pausa
+  explícito antes de fusionar cualquier cambio.
+- **"Require status checks to pass before merging"** activado, con el check
+  `protocolo` como obligatorio — es el job de
+  [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (nuevo, Eslabón
+  0), que ejecuta automáticamente los cinco comandos del protocolo (ver
+  8.2) en cada push y cada pull request contra `main`, contra una base de
+  datos efímera propia de esa ejecución (nunca `polla_qa` ni producción).
+  Con esta opción, GitHub bloquea físicamente la fusión mientras ese flujo
+  esté en rojo — deja de ser una promesa de honor.
+- **"Do not allow bypassing the above settings"** activado, incluido el
+  propio propietario — si en algún momento se habilita un administrador
+  suplente (sección 9) con acceso al repositorio, nadie puede saltarse el
+  chequeo por accidente ni por prisa.
+
+### 8.2 Los cinco comandos en verde antes de fusionar
+
+Ya no depende de que alguien se acuerde de correrlos a mano:
+`.github/workflows/ci.yml` ejecuta, en este orden, sobre una base de datos
+Postgres efímera creada solo para esa ejecución: `npm run lint`, `npx tsc
+--noEmit`, `npm run qa:motor`, `npm run build` y `npm run qa:e2e` (con
+`prisma migrate deploy` aplicado primero contra esa misma base efímera,
+para que qa:e2e parta de un esquema real y no de una base a medio migrar).
+El nombre de esa base (`test`) satisface la comprobación de seguridad ya
+existente en `scripts/qa-e2e-db.ts` (solo corre contra host local y una base
+con "qa" o "test" en el nombre), así que puede ejecutarse en cada push sin
+riesgo de tocar datos reales — es una base nueva y vacía en cada corrida.
+
+### 8.3 Prohibición de aplicar migraciones sin respaldo previo inmediato
+
+Antes de fusionar cualquier cambio que incluya una migración nueva de
+Prisma (una carpeta nueva en `prisma/migrations/`):
+
+1. Ejecuta `npm run respaldo` (Eslabón 0) contra la base de **producción**
+   — con las variables reales de Vercel (`DIRECT_URL` de producción) en tu
+   entorno local, nunca contra `polla_qa`. El script se niega a declarar
+   éxito si el volcado queda incompleto o truncado (ver
+   [`scripts/respaldo.ts`](../scripts/respaldo.ts) y su verificación en
+   `docs/runbook.md`, "Qué hacer en una emergencia").
+2. Solo entonces abre la pull request con la migración. Sigue el mismo
+   patrón que ya se usó en el Eslabón 2 del protocolo de mejoras: la
+   migración se presenta primero (diff del SQL y del esquema), se autoriza
+   expresamente, y solo después se fusiona — la fusión es lo que dispara su
+   aplicación automática en el siguiente despliegue (ver 8.4).
+3. Prefiere migraciones aditivas y reversibles durante la ventana del
+   torneo (agregar una columna nullable, backfill después) sobre
+   migraciones destructivas (eliminar una columna o tabla, agregar `NOT
+   NULL` sin valor por defecto) siempre que el cambio lo permita — reduce el
+   costo de un error incluso con el respaldo del punto 1 ya tomado.
+
+### 8.4 ¿Separar `prisma migrate deploy` del build automático?
+
+El comando de build en Vercel (`npm run vercel-build`) ejecuta `prisma
+generate && prisma migrate deploy && next build`: cualquier fusión a `main`
+aplica migraciones a producción sin una confirmación manual adicional en
+ese momento. Se evaluaron tres alternativas:
+
+| Opción | Veredicto | Motivo |
+| --- | --- | --- |
+| **(a) Statu quo — mantener `migrate deploy` dentro de `vercel-build`, con 8.1–8.3 como control compensatorio** | **Elegida** | El riesgo real que describe esta tarea no es que la migración se aplique automáticamente — es que se aplique **sin que nadie haya decidido conscientemente fusionar ese cambio**. Mover el control compensatorio al momento de la fusión (PR obligatoria + CI en verde + respaldo inmediato antes de abrir la PR) cierra ese riesgo sin introducir uno nuevo. |
+| **(b) Retirar `migrate deploy` de `vercel-build`; aplicarlo a mano (`npx prisma migrate deploy` contra producción) como paso separado y deliberado tras el respaldo** | Descartada | Introduce un modo de fallo peor para un solo administrador durante ~4 meses: si se fusiona código que espera una columna nueva y **se olvida** el paso manual, la aplicación completa queda rota para las 50 personas hasta que alguien lo note y corra el comando — un olvido humano pasa de "molesto" a "incidente con usuarios afectados". Sin entorno de *staging* ni segunda persona que lo verifique, esta alternativa apuesta la disponibilidad del sistema a la memoria de una sola persona, justo el punto único de falla que ya señala el contexto de este eslabón. |
+| **(c) Aprobación manual del despliegue en Vercel** (pausar el deploy hasta confirmación humana) | No disponible | Vercel ofrece *deployment protection* / aprobaciones solo en planes de equipo superiores al plan Hobby usado por este proyecto (revisa los términos vigentes si el plan cambia). Sin esa función, no hay forma de insertar una pausa nativa entre "push a main" y "se aplica en producción" sin construir infraestructura propia — desproporcionado para el alcance de este proyecto. |
+
+**Riesgo residual, explícito:** el flujo de CI (8.2) aplica `migrate deploy`
+contra una base **vacía y efímera**, así que valida que la migración corre
+sin errores de sintaxis o de dependencias, pero **no** puede detectar que
+una migración sea destructiva sobre datos reales ya existentes (por
+ejemplo, una columna `NOT NULL` nueva sin valor por defecto, que falla o
+trunca datos solo en una tabla con filas). Ese riesgo específico lo cubre
+el respaldo inmediato del punto 8.3, no el CI — son controles
+complementarios, no intercambiables.
+
+## 9. Administrador suplente
+
+Habilitar a una segunda persona con acceso a `/admin` — por ejemplo, si el
+propietario viaja o queda incapacitado de responder durante parte de los
+~4 meses del torneo — no requiere ningún cambio de código: reutiliza el
+mismo mecanismo de defensa en profundidad que ya usa el primer
+administrador (`requireAdmin()`, `docs/manual-administrador.md`).
+
+**Procedimiento:**
+
+1. El correo del suplente debe existir ya como usuario registrado (que se
+   registre en `/registro` como cualquier participante, si aún no lo está).
+2. En **Vercel → Settings → Environment Variables**, agrega ese correo a
+   `ADMIN_EMAILS` (separado por coma de los que ya haya) y redespliega.
+3. Con esas mismas variables de producción en tu entorno local, ejecuta
+   `npm run admin:promover` — asigna el rol `administrador` en la base de
+   datos a **todos** los correos listados en `ADMIN_EMAILS` (es idempotente:
+   a quienes ya tenían el rol no les cambia nada).
+4. Verifica que el suplente puede entrar por `/login` y que `/admin` le abre.
+
+**Revocación (más rápida que la promoción):** retira el correo de
+`ADMIN_EMAILS` en Vercel y redespliega. `requireAdmin()` exige **ambas**
+condiciones — pertenecer a `ADMIN_EMAILS` **y** tener el rol `administrador`
+en la base de datos — así que quitar el correo de esa variable corta el
+acceso de inmediato, sin necesidad de tocar la base de datos en ese momento
+(dejar el rol de base de datos sin revertir es aceptable como limpieza
+diferida; no es lo que protege el acceso).
+
+**Implicaciones de auditoría — límite conocido, documentado, no resuelto
+aquí:** `npm run admin:promover` (`scripts/promover-admins.ts`) escribe
+directamente en la tabla `usuario` y **no** deja ningún evento en
+`bitacora_auditoria` — a diferencia de `POST /api/admin/bootstrap`
+(Eslabón 1), que sí audita cada promoción con su usuario y valor
+anterior/nuevo. Esto significa que, hoy, la bitácora **no** deja rastro de
+cuándo se habilitó o revocó un administrador suplente por esta vía. Mientras
+no se corrija en código, la mitigación es de procedimiento: registra fuera
+del sistema (por ejemplo, en un correo a ti mismo o en la descripción del
+commit/PR que agrega el correo a `ADMIN_EMAILS`) la fecha, el correo
+promovido y el motivo — es la única forma de que quede constancia hasta que
+exista una versión auditada de este script.
+
+## 10. Limpieza de datos de prueba antes de abrir inscripciones
+
+Obligatoria, **una sola vez**, después de completar P1–P4 (sección 5) y
+antes de anunciar `/registro` a los 50 participantes reales — nunca antes,
+porque P1–P4 necesita datos de prueba reales para poder verificarse contra
+la URL de producción. Ejecuta **`npm run respaldo` inmediatamente antes** (contra producción,
+mismo respaldo verificado que exige la sección 8.3 antes de cualquier
+migración): esta limpieza borra filas de verdad; si algo sale mal, el
+respaldo es la única red.
+
+### Qué se borra
+
+Todo lo que solo existe para que P1–P4 tuvieran algo que verificar:
+
+- Los participantes de prueba que te registraste tú mismo con correos
+  distintos al tuyo de administrador (P2: "con un segundo correo, registra
+  un participante de prueba…"), y todo lo que cuelga de ellos: sus pagos,
+  sus predicciones (inicial y por partido), y sus puntajes si llegaste a
+  calcular alguno de prueba.
+- Cualquier resultado oficial que hayas cargado solo para probar
+  `/admin/resultados` (P3) sobre un partido que no ocurrió de verdad
+  todavía — y los puntajes que ese resultado de prueba haya generado para
+  cualquier participante, real o de prueba.
+- Si en algún momento cargaste `datos/equipos.csv` /
+  `datos/jugadores.csv` / `datos/fixture.csv` con datos de ejemplo en vez de
+  los 20 clubes y el fixture reales: esos equipos, jugadores y partidos de
+  ejemplo — pero solo si **nunca** los sustituiste por los reales con
+  `npm run cargar:datos --aplicar` (si ya cargaste los reales encima, esto
+  no aplica: el script de la tarea 3 nunca borra por sí solo, así que
+  confirma con una consulta antes de tocar nada a mano).
+
+### Qué se conserva
+
+- Tu propio usuario administrador (y el de cualquier administrador suplente
+  legítimo — sección 9), con su rol intacto.
+- `bitacora_auditoria` **completa**, incluidas las filas que dejó tu propia
+  prueba de P1–P4. Es un registro de auditoría de solo escritura; borrar
+  filas de ahí destruye evidencia sin ganar nada — `entidad_id` no es una
+  llave foránea (`prisma/schema.prisma`), así que una fila de bitácora que
+  quede apuntando a un participante de prueba ya borrado no rompe nada, solo
+  queda como historia.
+- Los equipos, jugadores y el fixture **reales** (si ya los cargaste con
+  `npm run cargar:datos --aplicar` sobre los datos verdaderos).
+
+### Cómo hacerlo
+
+1. **Verifica antes de borrar** — cuenta lo que vas a eliminar, nunca
+   confíes en la memoria de qué era de prueba (ejecuta esto en el editor
+   SQL de Supabase, reemplazando la lista de correos por los que usaste tú
+   mismo para probar P1–P4):
+
+   ```sql
+   -- Vista previa: nada se borra todavía.
+   select id, correo, nombre_completo, fecha_registro
+   from usuario
+   where correo in ('prueba1@correo.com', 'prueba2@correo.com')
+   order by fecha_registro;
+   ```
+
+2. **Borra en orden inverso a las llaves foráneas** (mismo orden que ya usa
+   `scripts/qa-e2e-db.ts` para su propia base de QA), acotado siempre por
+   los `id` de usuario confirmados en el paso 1 — nunca un `DELETE` sin
+   `WHERE`:
+
+   ```sql
+   -- Sustituye (1,2) por los id reales confirmados en el paso 1.
+   delete from puntaje where usuario_id in (1, 2);
+   delete from prediccion_clasificado
+     where prediccion_inicial_id in (
+       select id from prediccion_inicial where usuario_id in (1, 2)
+     );
+   delete from prediccion_inicial where usuario_id in (1, 2);
+   delete from prediccion_partido where usuario_id in (1, 2);
+   delete from pago where usuario_id in (1, 2) or validado_por_usuario_id in (1, 2);
+   delete from usuario where id in (1, 2);
+   ```
+
+3. Si además cargaste un resultado oficial de prueba sobre un partido real
+   (P3), retíralo también — identifica el `partido_id` primero:
+
+   ```sql
+   select id, partido_id from resultado_oficial order by timestamp_ingreso desc limit 5;
+
+   -- Con el partido_id confirmado (reemplaza 9):
+   delete from puntaje where partido_id = 9;
+   delete from resultado_goleador
+     where resultado_oficial_id in (select id from resultado_oficial where partido_id = 9);
+   delete from resultado_oficial where partido_id = 9;
+   ```
+
+   El partido en sí **no** se borra (es parte del fixture real); solo su
+   resultado de prueba. Después de este paso, `/admin/resultados` volverá a
+   mostrarlo como pendiente de cargar el resultado real.
+
+4. **Confirma el cupo en cero** antes de anunciar `/registro`:
+
+   ```sql
+   select count(*) from usuario u
+   join rol r on r.id = u.rol_id
+   where r.nombre = 'participante';
+   ```
+
+   Debe dar `0` (o el número exacto de inscripciones reales tempranas, si
+   ya empezaste a recibirlas) — cualquier otro número es una señal de que
+   quedó un participante de prueba sin limpiar, y ese cupo (máximo 50, D.3)
+   no debe gastarse en datos ficticios.
+
 ## Recordatorios operativos
 
 - La pausa de Supabase por inactividad (7 días) queda cubierta por el
@@ -243,3 +480,13 @@ donde una semana sin tráfico real es plausible.
   cuando: es la vista única de continuidad y observabilidad del sistema.
 - El proyecto usa Vercel Hobby (uso personal, sin fines de lucro) — coherente
   con la polla, pero revisa los términos vigentes.
+- Respaldo (Eslabón 0, `npm run respaldo`): no corre solo — no hay
+  disciplina humana confiable ni servicio externo agregado (misma decisión
+  de diseño que el keep-alive de la sección 7). Tómalo tú mismo antes de
+  cualquier migración (obligatorio, ver 8.3) y periódicamente durante el
+  torneo (recomendado: una vez por semana, y siempre antes de una acción
+  que no se pueda deshacer, como cerrar una fase). Guarda el archivo
+  `.dump` resultante fuera de este equipo (una carpeta en la nube personal,
+  un correo a ti mismo con el adjunto, un USB) — un respaldo que vive solo
+  en el mismo disco que la aplicación no protege contra la pérdida de ese
+  equipo.

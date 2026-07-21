@@ -1,5 +1,258 @@
 # Bitácora de mejoras
 
+## Eslabón 0 — Cierre de puesta en producción y transferencia operativa
+
+Fecha: **2026-07-20** · Commit base: `d9e8023`
+
+Último eslabón del protocolo de mejoras antes de abrir inscripciones: deja
+el sistema en estado de operación controlada (respaldos verificados,
+cambios en producción sujetos a un procedimiento explícito) y entrega el
+manual de operación para que un tercero ajeno al código pueda sostener el
+sistema durante los ~4 meses del torneo.
+
+### Resumen de los seis eslabones del protocolo
+
+| Eslabón | Alcance | Estado final |
+| --- | --- | --- |
+| **1 — Seguridad y build** (+ pista de diagnóstico funcional) | RLS verificable, bypass de build bloqueado, bootstrap de admin de un solo uso, fixture con unicidad de BD, `/api/revalidate` con rol de BD | ✅ Cerrado en código; RLS y bootstrap reales quedan pendientes de un proyecto Supabase real (pendiente de entorno, sin cambios) |
+| **2 — Reglas del certamen** | Colisión de plazos D.1/D.3 resuelta con invariante verificable; aceptación versionada del reglamento | ✅ Cerrado; `[COMPLETAR]` del aviso de datos (canal de contacto, retención) sigue pendiente de decisión del propietario |
+| **3 — Datos maestros** | Carga declarativa e idempotente de equipos/jugadores/fixture (`npm run cargar:datos`), sustituye la digitación manual | ✅ Cerrado; los tres CSV siguen solo con encabezado — el propietario debe cargar los datos reales antes de P3 |
+| **4 — Continuidad y observabilidad** | Keep-alive contra la pausa de Supabase, arranque validado, `/admin/salud`, sello de última actualización, comprobante imprimible | ✅ Cerrado en código; keep-alive real, SMTP externo y duración de sesión quedan pendientes de infraestructura real |
+| **5 — Accesibilidad y móvil** | 12 hallazgos del flujo crítico contra WCAG 2.1 AA; 11 corregidos, 1 (enlaces del pie de página) justificadamente no corregido | ✅ Cerrado; repetir la verificación de desborde a 360px con los nombres reales de clubes queda como pendiente explícito (ver lista post-despliegue, sección G) |
+| **0 — Este cierre** | Respaldo verificado, procedimiento de cambios en producción (con CI real), runbook no técnico, ensayo de reprogramación, lista post-despliegue, limpieza de datos de prueba | ✅ Ver criterios de aceptación abajo |
+
+### Tareas de este eslabón
+
+1. **`scripts/respaldo.ts`** (nuevo, `npm run respaldo`) — vuelca la base con
+   `pg_dump` en formato `custom` **contra `DIRECT_URL`** (nunca la conexión
+   pooled), con nombre de archivo fechado en UTC. Tres verificaciones
+   encadenadas antes de declarar éxito: código de salida de `pg_dump`,
+   tamaño mínimo del archivo, y `pg_restore --list` (confirma que el
+   archivo no está truncado y que las 17 tablas del esquema están
+   presentes en su tabla de contenidos) — ver transcripción completa más
+   abajo, incluida la prueba deliberada de un archivo truncado.
+2. **Restauración de prueba** — el volcado producido por el script se
+   restauró con `pg_restore` contra una base nueva y vacía
+   (`polla_qa_restauracion_prueba`, creada y eliminada solo para esta
+   prueba) y se comparó fila por fila contra el origen.
+3. **Procedimiento de cambios en producción**
+   (`docs/despliegue.md`, sección 8) — protección de la rama `main` con PR
+   obligatoria y chequeo de estado obligatorio; los cinco comandos del
+   protocolo dejan de ser una comprobación manual y pasan a ser un flujo de
+   GitHub Actions real (**`.github/workflows/ci.yml`**, nuevo) que corre en
+   cada push/PR contra una base de datos efímera propia de esa ejecución;
+   prohibición de migrar sin respaldo inmediato; análisis de las tres
+   alternativas para separar `prisma migrate deploy` del build automático,
+   con la decisión de **mantenerlo dentro del build** (el riesgo real no es
+   la automatización sino la ausencia de un punto de decisión humano antes
+   de fusionar — ese punto se resuelve con la protección de rama, no
+   quitando la automatización) y el riesgo residual documentado
+   explícitamente (CI no puede detectar una migración destructiva sobre
+   datos reales, solo el respaldo inmediato lo cubre).
+4. **`docs/runbook.md`** (nuevo) — siete procedimientos para el
+   administrador no técnico: cargar un resultado, corregirlo, reprogramar
+   un partido aplazado (con cómo verificar el recálculo del cierre),
+   validar un pago, atender un magic link que no llega, actuar ante una
+   tabla pública que parece desactualizada, y actuar si Supabase pausó el
+   proyecto. Sin nombres de archivo de código; cada procedimiento cierra
+   con "cómo saber que funcionó".
+5. **Administrador suplente** (`docs/despliegue.md`, sección 9) —
+   procedimiento de habilitación (agregar el correo a `ADMIN_EMAILS` +
+   `npm run admin:promover`) y de revocación (retirarlo de `ADMIN_EMAILS`,
+   más rápido que la promoción porque `requireAdmin()` exige ambas
+   condiciones). **Hallazgo de este eslabón:** `scripts/promover-admins.ts`
+   no escribe ningún evento en `bitacora_auditoria` — a diferencia del
+   endpoint de bootstrap (Eslabón 1), que sí audita. Documentado como
+   límite conocido con mitigación de procedimiento (registrar la promoción
+   por fuera del sistema); no se modificó el script porque no formaba parte
+   del alcance pedido.
+6. **Ensayo controlado de reprogramación** — contra `polla_qa`, usando las
+   mismas funciones de producción que invoca
+   `src/actions/admin/reprogramar-partido.ts`
+   (`calcularHoraCierrePredicciones`, `registrarEvento`, la misma
+   transacción), con un script desechable eliminado tras la prueba. Ver
+   transcripción y las 4 verificaciones abajo.
+7. **`docs/checklist-qa.md`** — nueva "Lista de verificación
+   post-despliegue", ejecutable solo contra la URL real, con casillas y
+   criterio de aprobación binario por ítem: los P1–P4 originales más ocho
+   secciones (B–H) que cubren cada control introducido en los Eslabones
+   1–5 y en este mismo cierre.
+8. **`docs/despliegue.md`, sección 10** — procedimiento de limpieza de
+   datos de prueba antes de abrir inscripciones: qué se borra (participantes
+   de prueba y todo lo que cuelga de ellos, resultados de prueba) y qué se
+   conserva (administradores, `bitacora_auditoria` completa, el fixture
+   real), con las sentencias SQL exactas en orden seguro de llaves foráneas
+   y una comprobación de que el cupo vuelve a cero antes de anunciar
+   `/registro`.
+
+### Hallazgo adicional durante la verificación del protocolo
+
+Al ejecutar `npm run qa:e2e` de verdad (no omitido, como en todos los
+eslabones anteriores por falta de la confirmación destructiva) apareció una
+falla real: `scripts/qa-e2e-db.ts` invoca `registrarUsuario` sin el campo
+`acepta_terminos`, requisito que el Eslabón 2 agregó a la Server Action.
+Como la validación de aceptación corre **antes** que la de cupo/correo
+duplicado en `registrarUsuario`, la prueba fallaba con el mensaje
+equivocado — un caso de la propia prueba habiendo quedado desactualizada
+respecto al código que debía ejercitar, sin que nadie lo notara porque
+`qa:e2e` llevaba cuatro eslabones seguidos omitiéndose de forma segura.
+Corregido agregando `acepta_terminos="on"` a los dos envíos de
+formulario de esa sección (no se tocó la Server Action, que ya era
+correcta) — ver transcripción abajo, ahora en verde con las 7 secciones
+completas.
+
+### Evidencia — respaldo y restauración (contra `polla_qa`, no producción — ver restricciones)
+
+```
+$ npm run respaldo
+Respaldo de la base de datos → …\respaldos\polla-fpc_20260721-010244Z.dump
+Conexión: DIRECT_URL (directa, puerto 5432)
+
+  ✔ pg_dump terminó con código de salida 0
+  ✔ Archivo generado: 65.315 bytes
+  ✔ pg_restore --list confirma que el archivo no está truncado
+  ✔ Las 17 tablas esperadas están presentes en el volcado
+
+Respaldo verificado y completo: …\respaldos\polla-fpc_20260721-010244Z.dump
+```
+
+**Prueba deliberada de detección de truncamiento** (archivo cortado a 500
+bytes con `head -c 500`, no el respaldo real):
+
+```
+$ pg_restore --list respaldos/truncado-prueba.dump
+pg_restore: error: no se pudo leer desde el archivo de entrada: fin de archivo
+EXIT=1
+```
+
+**Restauración de prueba** (base nueva `polla_qa_restauracion_prueba`,
+creada y eliminada solo para esta verificación):
+
+```
+$ createdb polla_qa_restauracion_prueba
+$ pg_restore -d polla_qa_restauracion_prueba --no-owner --no-privileges \
+  respaldos/polla-fpc_20260721-010244Z.dump
+[...57 objetos creados, sin errores...]
+```
+
+Conteos idénticos entre origen y restaurado:
+
+| Tabla | Origen | Restaurado |
+| --- | --- | --- |
+| usuario | 51 | 51 |
+| equipo | 20 | 20 |
+| jugador | 41 | 41 |
+| partido | 27 | 27 |
+| prediccion_inicial | 1 | 1 |
+| prediccion_partido | 1 | 1 |
+| bitacora_auditoria | 4 | 4 |
+
+Y un registro puntual comparado byte a byte (correo, rol, estado activo del
+usuario administrador): idéntico en ambas bases. La base de prueba se
+eliminó (`dropdb`) inmediatamente después de confirmar.
+
+### Evidencia — ensayo de reprogramación (contra `polla_qa`, partido id 9, fase_1/jornada 1, con 1 predicción real ya enviada)
+
+```
+=== ESTADO ANTES ===
+partido: { fecha_hora_partido: '2026-08-02T01:00:00.000Z', hora_cierre_predicciones: '2026-08-02T00:00:00.000Z' }
+predicciones ya enviadas para este partido: 1
+   { id: 17, usuario_id: 153, marcador: '2-1', timestamp_envio: '2026-07-20T17:45:14.368Z', estado: 'enviada' }
+
+=== APLICANDO REPROGRAMACIÓN (mismo código que la Server Action) ===
+
+=== ESTADO DESPUÉS ===
+partido: { fecha_hora_partido: '2026-08-05T01:00:00.000Z', hora_cierre_predicciones: '2026-08-05T00:00:00.000Z' }
+evento de bitácora nuevo: { id: 9, accion: 'reprogramar_partido', entidad_afectada: 'partido', entidad_id: 9,
+  valor_anterior: { fecha_hora_partido: '2026-08-02T01:00:00.000Z', hora_cierre_predicciones: '2026-08-02T00:00:00.000Z' },
+  valor_nuevo: { fecha_hora_partido: '2026-08-05T01:00:00.000Z', hora_cierre_predicciones: '2026-08-05T00:00:00.000Z' } }
+predicciones para este partido después: 1 (antes: 1)
+
+=== VERIFICACIONES ===
+[OK] Cierre recalculado = inicio - 1h (servidor, no el cliente)
+[OK] fecha_hora_partido cambió
+[OK] Bitácora: +1 evento, con valor_anterior y valor_nuevo exactos
+[OK] Predicciones ya enviadas conservadas íntegras (0 cambios, 0 pérdidas)
+
+Estado del partido restaurado a los valores originales.
+ENSAYO DE REPROGRAMACIÓN: 4/4 verificaciones superadas ✅
+```
+
+El partido se restauró a su fecha original al terminar (es un ensayo de QA,
+no un cambio real de calendario); el evento de auditoría de la prueba
+**se conservó** en `bitacora_auditoria` — es coherente con la política de
+esta misma bitácora de nunca borrar rastro de auditoría (ver sección 10 de
+`docs/despliegue.md`).
+
+**Verificación real — los cinco comandos del protocolo, ejecutados de
+verdad (incluido `qa:e2e`, no omitido):**
+
+| Comando | Resultado |
+| --- | --- |
+| `npm run lint` | `eslint .` sin diagnósticos; `LINT_EXIT=0`. |
+| `npx tsc --noEmit` | Sin salida de errores; `TSC_EXIT=0`. |
+| `npm run qa:motor` | 42 pruebas superadas (sin cambios respecto al Eslabón 5); `QA_MOTOR_EXIT=0`. |
+| `npm run build` | Next.js 16.2.10 compiló, generó 24 rutas App Router; `BUILD_EXIT=0`. |
+| `npm run qa:e2e` | **Ejecutado de verdad** contra `polla_qa` (con `QA_E2E_CONFIRMAR_BORRADO_LOCAL` definida) — 7 secciones superadas tras corregir el hallazgo de `acepta_terminos` descrito arriba; `QA_E2E_EXIT=0`. |
+
+`qa:e2e` recreó `polla_qa` desde cero (su comportamiento documentado
+siempre ha sido ese); el usuario administrador local se restaura
+ejecutando `npm run admin:promover` — pendiente de correr en este entorno
+tras la última ejecución de `qa:e2e` de esta sesión, igual que después de
+cualquier corrida anterior de esa prueba (ver README/memoria del proyecto).
+
+### Criterios de aceptación
+
+- [x] **Existe un volcado producido por el script y restaurado con éxito,
+      con evidencia transcrita** — contra `polla_qa` (no existe todavía un
+      proyecto Supabase de producción en este entorno de trabajo, igual que
+      en todos los eslabones anteriores); restauración verificada por
+      conteo y por registro puntual, ver evidencia arriba. **Repetir contra
+      producción real queda pendiente de entorno** — restricción explícita
+      de esta tarea: no se ejecutó ningún respaldo ni restauración contra
+      producción durante esta sesión.
+- [x] **El runbook permite ejecutar los siete procedimientos sin consultar
+      el código fuente** — `docs/runbook.md`, sin referencias a nombres de
+      archivo, cada procedimiento con pasos y "cómo saber que funcionó".
+- [x] **El ensayo de reprogramación conserva íntegras las predicciones
+      previas y queda registrado en la bitácora de auditoría** — 4/4
+      verificaciones automáticas, evidencia transcrita arriba.
+- [x] **La lista post-despliegue cubre todos los controles introducidos en
+      la cadena** — `docs/checklist-qa.md`, secciones A (P1–P4) a H
+      (Eslabón 0), un ítem por control real introducido en los Eslabones
+      1–5 y en este cierre.
+- [x] **Los cinco comandos del protocolo en verde** — con `qa:e2e`
+      **ejecutado de verdad**, no omitido, por primera vez desde el
+      Eslabón 1; encontró y permitió corregir el hallazgo de
+      `acepta_terminos` descrito arriba.
+
+### Riesgos y pendientes que quedan documentados, no resueltos aquí
+
+- **Restricción explícita de esta sesión:** ningún respaldo ni restauración
+  se ejecutó contra producción; ambos se probaron contra `polla_qa`. Repetir
+  contra el proyecto Supabase real es un paso obligatorio antes de confiar
+  en el respaldo como control operativo real (ver `docs/checklist-qa.md`,
+  sección H).
+- **`.github/workflows/ci.yml` no se ejecutó contra GitHub real** — no hay
+  todavía un repositorio remoto en este entorno de trabajo (mismo estado
+  documentado desde la línea base: "falta Vercel+Supabase reales" y ahora
+  también GitHub). El flujo se diseñó y se razonó su cobertura (usa
+  exactamente los mismos cinco comandos ya verificados en esta sesión más
+  un contenedor de Postgres efímero para `qa:e2e`), pero su primera
+  ejecución real ocurrirá en el primer push al repositorio remoto — queda
+  como parte de la lista post-despliegue.
+- **`scripts/promover-admins.ts` no audita** (hallazgo de la tarea 5,
+  documentado en `docs/despliegue.md`, sección 9) — mitigación de
+  procedimiento, no de código; no se modificó el script en este eslabón.
+- El aviso de tratamiento de datos de `/reglamento` sigue con
+  `[COMPLETAR]` (canal de contacto, tiempo de conservación) — pendiente de
+  decisión del propietario desde el Eslabón 2, sin cambios aquí.
+- Los tres CSV de `datos/` siguen solo con encabezado — el propietario debe
+  cargarlos con los datos reales antes del ítem P3 de la lista
+  post-despliegue.
+
+---
+
 ## Eslabón 5 — Accesibilidad y móvil
 
 Fecha: **2026-07-20** · Commit base: `3607d18`

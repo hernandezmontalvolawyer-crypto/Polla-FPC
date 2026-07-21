@@ -291,9 +291,14 @@ async function main() {
   });
 
   // El registro 51 debe rechazarse (HU-P01) — se invoca la Server Action real.
+  // acepta_terminos="on" es obligatorio desde el Eslabón 2 (aceptación del
+  // reglamento); sin este campo, la Server Action rechaza antes de llegar a
+  // comprobar el cupo, y esta prueba estaría verificando el mensaje
+  // equivocado.
   const formulario = new FormData();
   formulario.set("nombre", "Persona Cincuenta Y Uno");
   formulario.set("correo", "p51@qa.local");
+  formulario.set("acepta_terminos", "on");
   const rechazo = await registrarUsuario({}, formulario);
   assert.match(rechazo.error ?? "", /cupo/i);
   log(`registro 51 rechazado por la Server Action: "${rechazo.error}"`);
@@ -302,6 +307,7 @@ async function main() {
   const formularioDup = new FormData();
   formularioDup.set("nombre", "Ana Duplicada");
   formularioDup.set("correo", "ana@qa.local");
+  formularioDup.set("acepta_terminos", "on");
   const rechazoDup = await registrarUsuario({}, formularioDup);
   assert.match(rechazoDup.error ?? "", /Ya existe/i);
   log("registro con correo duplicado rechazado (un cupo por registro, D.3)");

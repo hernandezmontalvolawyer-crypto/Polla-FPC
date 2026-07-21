@@ -15,6 +15,10 @@ next-env.d.ts
 # vercel
 .vercel
 
+# respaldos de base de datos — contienen datos reales de participantes y
+# pagos; nunca se versionan (Eslabón 0, docs/runbook.md)
+/respaldos/
+
 # sistema
 .DS_Store
 npm-debug.log*
