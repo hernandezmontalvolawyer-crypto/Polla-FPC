@@ -14,6 +14,7 @@ const ENLACES: EnlaceNav[] = [
   { href: "/admin/fases", texto: "Fases del torneo", icono: "fases" },
   { href: "/admin/fondo-premios", texto: "Fondo de premios", icono: "fondo" },
   { href: "/admin/auditoria", texto: "Auditoría", icono: "auditoria" },
+  { href: "/admin/salud", texto: "Salud del sistema", icono: "salud" },
 ];
 
 // HU-A01 - Panel exclusivo de administración. La autorización se valida en el

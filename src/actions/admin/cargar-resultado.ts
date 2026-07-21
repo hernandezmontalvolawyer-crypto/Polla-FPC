@@ -1,10 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import type { ResultadoAccion } from "@/actions/tipos";
 import { registrarEvento } from "@/lib/auditoria/registrar-evento";
 import { requireAdmin } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db/prisma";
+import { revalidarTablaPosiciones } from "@/lib/observabilidad/estado-sistema";
 import { recalcularPuntajesPartido } from "@/lib/scoring/calcular-puntajes-partido";
 import { signoDeMarcador } from "@/lib/scoring/tipos";
 import { estaAbiertoParaPrediccion } from "@/lib/time/plazos";
@@ -233,7 +233,7 @@ export async function cargarResultado(
   });
 
   // La tabla pública se actualiza inmediatamente (arquitectura, sección (d)).
-  revalidatePath("/tabla-posiciones");
+  await revalidarTablaPosiciones();
 
   return { exito: true };
 }

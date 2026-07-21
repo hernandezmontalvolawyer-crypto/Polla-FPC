@@ -1,5 +1,307 @@
 # Bitácora de mejoras
 
+## Eslabón 4 — Continuidad y observabilidad
+
+Fecha: **2026-07-20** · Commit base: `6c13ba1`
+
+Cierra tres riesgos operativos para ~4 meses de operación sobre capas
+gratuitas, sin equipo de guardia: pausa de infraestructura (Supabase libre
+se pausa tras 7 días de inactividad), dependencia frágil del correo (SMTP
+por defecto ~3/hora) y ceguera ante fallos (sin logs, sin página de estado,
+revalidación silenciosa de la tabla pública).
+
+### Tarea 1 — Keep-alive: análisis de alternativas
+
+| Opción | Veredicto | Motivo |
+| --- | --- | --- |
+| **(a) Disciplina humana** (entrar al panel 1×/semana) | Descartada | Punto único de falla que depende de que alguien lo recuerde justo en los recesos del torneo — cuando menos motivo hay para entrar —, sin registro verificable de que ocurrió, sin cobertura si el propietario viaja o delega. |
+| **(b) Monitoreo externo de terceros** (UptimeRobot, cron-job.org…) | Descartada | Viola la restricción explícita de no agregar servicios de terceros más allá del proveedor de correo; sustituye un punto único de falla (Supabase pausado) por otro (la capa gratuita del monitor); obligaría a exponer el token del endpoint a una cuenta externa. |
+| **(c) Tarea programada de Vercel** (`vercel.json`) | **Elegida** | Es una función del mismo proveedor donde ya está desplegada la app — sin cuenta ni servicio nuevo, sin costo adicional en el plan Hobby. Vercel adjunta automáticamente `Authorization: Bearer $CRON_SECRET`, así que el token nunca sale hacia un tercero. No añade un eslabón a la cadena de disponibilidad: si Vercel cae, la app ya estaba caída. |
+
+Detalle completo en `docs/despliegue.md`, sección "7. Keep-alive contra la
+pausa de Supabase".
+
+**Cambios por tarea:**
+
+1. **`GET /api/keep-alive`** ([src/app/api/keep-alive/route.ts](../src/app/api/keep-alive/route.ts))
+   — consulta trivial (`SELECT 1`) contra la base, protegida por
+   `Authorization: Bearer $CRON_SECRET` (401 sin token, con token
+   incorrecto, o si `CRON_SECRET` no está configurado — el endpoint nunca
+   opera "sin protección" por omisión). Registra el ping exitoso en
+   `estado_sistema.ultimo_keep_alive_en` (ver tarea 5).
+2. **`vercel.json`** (nuevo) — declara la tarea programada
+   `GET /api/keep-alive` a `0 13 * * *` (una vez al día — la frecuencia
+   máxima que permite una sola tarea en el plan Hobby; 7 ejecuciones contra
+   un umbral de pausa de 7 días deja margen amplio ante una sola falla).
+3. **`.env.example`** — nueva variable `CRON_SECRET` documentada.
+
+**Evidencia — responde con token, rechaza sin él** (contra `next dev`
+local, con `CRON_SECRET` real en `.env`):
+
+```
+$ curl -s -w "\nHTTP %{http_code}\n" http://localhost:3000/api/keep-alive
+{"error":"No autorizado"}
+HTTP 401
+
+$ curl -s -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer token-incorrecto" http://localhost:3000/api/keep-alive
+{"error":"No autorizado"}
+HTTP 401
+
+$ curl -s -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer <CRON_SECRET real>" http://localhost:3000/api/keep-alive
+{"estado":"ok","verificado_en":"2026-07-20T17:36:23.369Z"}
+HTTP 200
+```
+
+### Tarea 2 — Validación de arranque
+
+1. **`src/lib/arranque/verificar-entorno.ts`** (nuevo) — función pura
+   `verificarEntornoCritico(env)` que comprueba, de una sola vez: base de
+   datos (`DATABASE_URL` con forma de cadena Postgres), autenticación
+   (Supabase completo y coherente, o modo local con secreto de 32+
+   caracteres, nunca ninguno de los dos ni una mezcla parcial), autorización
+   administrativa (`ADMIN_EMAILS` no vacío y con formato de correo válido),
+   zona horaria (el valor efectivo — env o el default de `@/lib/time/cot` —
+   debe ser un identificador IANA real) y URL pública
+   (`NEXT_PUBLIC_APP_URL` con forma de URL). Cada chequeo devuelve un
+   `detalle` **sin el valor de la variable**, para poder reutilizarse tal
+   cual en `/admin/salud` (tarea 5) sin riesgo de exponer configuración.
+2. **`src/instrumentation.ts`** (nuevo) — `register()`, el gancho de
+   arranque de Next.js: corre una sola vez al iniciar el proceso (`next
+   dev`, `next start`, primer arranque en frío de una función serverless),
+   **antes** de atender cualquier petición, y **no** corre durante
+   `next build`. Si `verificarEntornoCritico()` falla, lanza una excepción
+   con el detalle de cada chequeo roto — reemplaza la degradación en tiempo
+   de petición que hoy tiene, por ejemplo,
+   `src/lib/auth/modo-local.ts::secreto()` (solo fallaba en el primer login
+   real).
+3. **14 pruebas nuevas en `npm run qa:motor`** (función pura, sin tocar
+   `process.env` real): entorno completo → ok; cada variable crítica
+   ausente o mal formada por separado → falla; Supabase parcial (solo una
+   de las dos variables) → falla; ni Supabase ni modo local → falla; modo
+   local con secreto corto → falla, con secreto válido → ok sin Supabase;
+   `TIMEZONE` ausente → ok (usa el default), con zona inválida → falla; y
+   una prueba dedicada a confirmar que **ningún** `detalle` de ningún
+   chequeo contiene el valor real de una variable (se prueba pasando un
+   `DATABASE_URL` con credenciales de mentira y verificando que no aparecen
+   en ningún mensaje).
+
+**Evidencia — arranque falla de forma explícita y temprana** (contra
+`next start` en producción local, con `NEXT_PUBLIC_APP_URL` vacía):
+
+```
+$ NEXT_PUBLIC_APP_URL= npx next start -p 3099
+▲ Next.js 16.2.10
+✓ Ready in 333ms
+Failed to prepare server Error: An error occurred while loading instrumentation hook: Arranque detenido: variables de entorno críticas ausentes o incoherentes.
+  - URL pública (NEXT_PUBLIC_APP_URL): NEXT_PUBLIC_APP_URL debe ser una URL completa, por ejemplo https://tu-dominio.vercel.app.
+```
+
+El proceso acepta la conexión TCP pero **toda** petición devuelve `500`
+(confirmado con `curl`, HTTP 500 en `/`) — la aplicación nunca sirve una
+sola página con una variable crítica ausente; el mensaje señala
+exactamente cuál. Restaurado el `.env` completo, `next start`/`next dev`
+arrancan limpios (ver comandos del protocolo más abajo).
+
+### Tarea 3 — SMTP externo (solo documentación)
+
+`docs/despliegue.md`, nueva sección "6. SMTP externo — procedimiento
+completo": elección de proveedor con capa gratuita suficiente, verificación
+de dominio, registros SPF y DKIM (más DMARC opcional), y una prueba de
+entregabilidad **obligatoria** contra tres proveedores de correo distintos
+(Gmail, Outlook/Hotmail y un tercero) antes de abrir inscripciones. Sin
+código de integración: es configuración de plataforma, como ya establece la
+arquitectura del proyecto (sección (a): la aplicación nunca envía correo
+directamente, delega en Supabase Auth).
+
+### Tarea 4 — Nota de decisión: reducir la dependencia del magic link
+
+**No implementado — decisión del propietario.** Dirigida a quien decide:
+
+La duración de la sesión de un participante **no es hoy una variable de la
+aplicación**: es una configuración del proyecto Supabase
+(Authentication → Sessions → "Time-box user sessions" / "Inactivity
+timeout"), que este repositorio no fija ni sobrescribe. Por defecto, sin
+tocar nada, Supabase **no expira la sesión por tiempo ni por inactividad**:
+un participante que abre el magic link una vez permanece autenticado en ese
+mismo navegador/dispositivo indefinidamente (renovación silenciosa del
+token vía el refresh token), sin volver a consumir un correo, mientras no
+cierre sesión explícitamente ni borre las cookies.
+
+**Lo que sí consume correo, con el comportamiento por defecto:**
+- Cada dispositivo o navegador **distinto** que un participante use (celular
+  + computador, o navegación privada) requiere su propio magic link.
+- Cada cierre de sesión explícito, o borrado de cookies, requiere un nuevo
+  magic link en el siguiente ingreso.
+
+**Cifras ilustrativas** (supuestos explícitos, no medidos — no hay
+proyecto Supabase real desplegado en este entorno para medir el
+comportamiento efectivo):
+- **Escenario A — configuración por defecto (recomendado, sin cambios):**
+  ~50 participantes × ~1,3 dispositivos/navegador distintos en promedio a
+  lo largo de los ~4 meses ≈ **~65 correos de acceso en total para todo el
+  torneo** (no recurrentes). Con el SMTP externo de la tarea 3 configurado
+  (p. ej. Resend, 100/día · 3.000/mes en su capa gratuita a la fecha de esta
+  guía), esta cifra es irrelevante frente a la cuota.
+- **Escenario B — si se activara un "Time-box" corto (p. ej. 7 días) en el
+  panel de Supabase:** ~50 participantes × ~17 semanas × 1 reingreso/semana
+  ≈ **~850 correos en 4 meses** — seguiría cabiendo en la mayoría de capas
+  gratuitas de SMTP externo, pero habría reventado el SMTP por defecto de
+  Supabase (~3/hora) en el primer día de cada semana.
+
+**Recomendación:** confirmar (no cambiar) que "Time-box user sessions" e
+"Inactivity timeout" queden **desactivados** en el panel de Supabase antes
+de abrir inscripciones — es el default, así que probablemente no requiera
+ninguna acción, solo verificarlo una vez. Eso resuelve el problema de
+consumo de correo sin escribir código.
+
+**Riesgo a sopesar, explícito para que el propietario decida:** una sesión
+que nunca expira por tiempo permanece válida en un dispositivo compartido o
+perdido hasta que alguien cierre sesión manualmente. Los datos expuestos
+son moderados (nombre, correo, predicciones, estado de pago) — no hay
+tarjetas ni contraseñas involucradas, y validar/rechazar pagos sigue siendo
+exclusivo de administradores —, pero no es un riesgo cero. La alternativa
+(time-box de, p. ej., 30 días) reduce ese riesgo a costa de reingresos
+periódicos y su consumo de correo (escenario intermedio entre A y B,
+proporcional al time-box elegido). **Queda a criterio del propietario**;
+no se implementó ningún cambio de configuración de Supabase ni de código
+para esta tarea.
+
+### Tarea 5 — `/admin/salud`
+
+1. **`prisma/schema.prisma`** — nuevo modelo singleton `EstadoSistema`
+   (`estado_sistema`, `id` fijo = 1, mismo patrón que `resultado_torneo`):
+   `tabla_posiciones_revalidada_en` y `ultimo_keep_alive_en`, ambos
+   nullable. Migración
+   `prisma/migrations/20260720171535_estado_sistema/migration.sql`,
+   aplicada contra `polla_qa` con `prisma migrate deploy`.
+2. **`src/lib/observabilidad/estado-sistema.ts`** (nuevo) —
+   `revalidarTablaPosiciones()` envuelve `revalidatePath("/tabla-posiciones")`
+   y además persiste la marca de tiempo; `registrarKeepAlive()` la persiste
+   para el ping del endpoint de la tarea 1; `obtenerEstadoSistema()` lee la
+   fila singleton. **Los cinco puntos que antes llamaban
+   `revalidatePath("/tabla-posiciones")` directamente** —
+   `cargar-resultado.ts`, `marcar-clasificados.ts`,
+   `marcar-campeon-y-finalistas.ts`, `validar-pago.ts` y
+   `api/revalidate/route.ts` — ahora llaman a `revalidarTablaPosiciones()`,
+   así que ningún punto de escritura puede quedar fuera de esta huella
+   (verificado: `grep revalidatePath\("/tabla-posiciones"\) src` solo
+   encuentra la definición del envoltorio).
+3. **`src/app/admin/salud/page.tsx`** (nuevo, protegido exclusivamente por
+   el `requireAdmin()` ya existente en `src/app/admin/layout.tsx` — mismo
+   criterio que el resto del panel) — los seis indicadores: partidos
+   vencidos sin resultado, participantes sin predicción inicial,
+   participantes con pago pendiente, última revalidación exitosa, último
+   keep-alive registrado, y variables de entorno críticas (reutiliza
+   `verificarEntornoCritico()` de la tarea 2 — badges "Presente"/"Ausente o
+   incoherente", **nunca el valor**). Enlazada en el menú lateral admin y en
+   `/admin`.
+
+### Tarea 6 — "Última actualización" en la tabla pública
+
+`src/app/(publico)/tabla-posiciones/page.tsx` — badge derivado de
+`estado_sistema.tabla_posiciones_revalidada_en` (la misma fuente que el
+indicador 4 de `/admin/salud`), no de `new Date()` al renderizar: si la
+revalidación quedó en caché vieja o nunca ocurrió, el badge lo refleja en
+vez de mostrar una fecha falsamente reciente.
+
+**Evidencia — la marca cambia tras una revalidación real** (misma sesión de
+`next dev`, mismo mecanismo que dispara `cargarResultado`):
+
+```
+Antes:   "Aún sin actualizaciones registradas"
+$ fetch('/api/revalidate', {method:'POST'})   # admin autenticado
+         → {"revalidated":true}
+Después: "Última actualización: 2026-07-20 12:41:35 COT"
+```
+
+`/admin/salud`, indicador 4, mostró la misma marca (`2026-07-20 12:41:35
+COT`) inmediatamente después — confirma que ambas vistas leen la misma
+fuente y nunca pueden desincronizarse.
+
+### Tarea 7 — Comprobante imprimible en "Mi perfil" (HU-P06)
+
+`src/app/(participante)/mi-historial/page.tsx` — la tabla "Predicciones por
+partido" (la vista que ya documentaba el manual del participante como "todo
+lo que has enviado... y tus horas de envío", sección 5) gana dos columnas:
+**Estado** (`Abierta`/`Cerrada`, reutilizando
+`obtenerEstadoPrediccionPartido()` ya existente) y **Sellada (COT)**
+(`prediccion_partido.timestamp_envio`, el mismo campo que ya se persiste al
+enviar). Botón "Imprimir comprobante"
+([src/components/ui/boton-imprimir.tsx](../src/components/ui/boton-imprimir.tsx),
+`window.print()`) y una hoja `@media print` nueva en `globals.css` que
+oculta navegación/pie/sidebar y fuerza fondo blanco/texto negro para que el
+comprobante sea legible en papel.
+
+**Evidencia** (participante "Ana", predicción insertada de prueba en
+`polla_qa` para verificar la lectura, no el formulario — el panel de
+previsualización de este entorno no dispara `requestAnimationFrame`, así
+que el formulario de predicción por partido queda "cargando" ahí aunque
+funciona en un navegador real, limitación ya documentada de sesiones
+anteriores):
+
+```
+Fila real leída del DOM autenticado:
+"Equipo 01 vs Equipo 02 | Fase I — Todos contra Todos · J1 | Abierta |
+ 2026-07-20 12:45:14 | 2 : 1 | — | — | Pendiente"
+```
+
+La columna "Sellada" muestra `2026-07-20 12:45:14` (COT), exactamente la
+conversión de `2026-07-20T17:45:14.368Z` (UTC) que quedó persistida al
+crear la predicción de prueba — confirma lectura correcta del campo real,
+no un valor inventado en el render.
+
+### Tarea 8 — Ninguna vista nueva expone datos de otro participante
+
+- `/admin/salud`: todas las consultas son agregadas o listas de
+  participantes **para el administrador**, mismo nivel de acceso que ya
+  tiene en `/admin/pagos`; no hay parámetro de usuario en la URL ni
+  selección por otro participante.
+- Badge de `/tabla-posiciones`: lee `estado_sistema` (una fila sin datos
+  personales) — cero relación con predicciones o pagos de nadie.
+- `/mi-historial`: las dos columnas nuevas leen `predicciones`, ya filtrada
+  en el `findMany` existente por `usuario_id: usuario.id` (el participante
+  autenticado) — no se tocó esa cláusula `where`, solo se añadió qué
+  columnas se muestran del mismo resultado ya acotado.
+
+**Verificación real — los cinco comandos del protocolo:**
+
+| Comando | Resultado |
+| --- | --- |
+| `npm run lint` | `eslint .` sin diagnósticos; `LINT_EXIT=0`. |
+| `npx tsc --noEmit` | Sin salida de errores; `TSC_EXIT=0`. |
+| `npm run qa:motor` | 42 pruebas superadas (28 + 14 nuevas de arranque); `QA_MOTOR_EXIT=0`. |
+| `npm run build` | Next.js 16.2.10 compiló, generó 24 rutas App Router (incluye `/admin/salud` y `/api/keep-alive`); `BUILD_EXIT=0`. |
+| `npm run qa:e2e` | Omitido de forma segura, igual que en eslabones anteriores: `QA_E2E_CONFIRMAR_BORRADO_LOCAL` no está definida. |
+
+**Criterios de aceptación:**
+
+- [x] El keep-alive responde correctamente con token y rechaza sin él —
+      evidencia de la tarea 1.
+- [x] La aplicación falla de forma explícita y temprana ante una variable
+      crítica ausente — evidencia de la tarea 2 (`next start` con
+      `NEXT_PUBLIC_APP_URL` vacía).
+- [x] `/admin/salud` es inaccesible sin sesión de administrador (redirige a
+      `/login`, mismo guard `requireAdmin()` del layout — verificado sin
+      cookies: `307` a `/login`) y muestra los seis indicadores —
+      verificado en el navegador con sesión admin real.
+- [x] La marca de última actualización cambia tras cargar un resultado
+      nuevo — evidencia de la tarea 6 (mismo mecanismo que
+      `cargarResultado`, verificado con `/api/revalidate`).
+- [x] Los cinco comandos del protocolo en verde (con `qa:e2e` omitido de
+      forma segura, igual que en eslabones anteriores).
+
+**Riesgos que permanecen abiertos:** preguntas 4 y 6 de la línea base
+(medios de pago, autorización de E2E destructiva); la duración de sesión de
+la tarea 4 queda como decisión pendiente del propietario (recomendación
+dada, sin cambios de configuración aplicados); y, como en eslabones
+anteriores, no hay proyecto Supabase real en este entorno de trabajo, así
+que la tarea programada de `vercel.json`, el `CRON_SECRET` real y la prueba
+de entregabilidad SMTP de tres proveedores solo pueden verificarse contra
+infraestructura real al desplegar — quedan como pasos obligatorios de
+`docs/despliegue.md` antes de abrir inscripciones.
+
+---
+
 ## Eslabón 3 — Datos maestros
 
 Fecha: **2026-07-20** · Commit base: `9319035`

@@ -365,6 +365,25 @@ model ClasificadoOficial {
   @@map("clasificado_oficial")
 }
 
+// Estado operativo singleton (Eslabón 4 — continuidad y observabilidad):
+// huella mínima y durable de dos señales que de otro modo solo vivirían en
+// la caché de Next.js (no consultable) o en la memoria del administrador.
+// Sin relaciones, mismo patrón que `resultado_torneo` (id fijo = 1).
+model EstadoSistema {
+  id                              Int       @id @default(1)
+  // Último revalidatePath("/tabla-posiciones") exitoso — fuente única tanto
+  // del indicador en /admin/salud como del sello "última actualización" de
+  // la tabla pública (src/lib/observabilidad/estado-sistema.ts).
+  tabla_posiciones_revalidada_en  DateTime?
+  // Último ping exitoso de GET /api/keep-alive (tarea programada de Vercel)
+  // — visibilidad directa de si el control anti-pausa de Supabase sigue
+  // corriendo, en vez de asumirlo.
+  ultimo_keep_alive_en            DateTime?
+  actualizado_en                  DateTime  @updatedAt
+
+  @@map("estado_sistema")
+}
+
 model BitacoraAuditoria {
   id               Int      @id @default(autoincrement())
   usuario_admin_id Int

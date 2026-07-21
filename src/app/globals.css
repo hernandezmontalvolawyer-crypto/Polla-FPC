@@ -1767,3 +1767,116 @@ hr {
     display: none;
   }
 }
+
+/* --------------------------------------------------------------------------
+   9. Salud del sistema (Eslabón 4)
+   -------------------------------------------------------------------------- */
+
+.metric.metric-alerta {
+  border-color: rgba(255, 92, 92, 0.4);
+}
+
+.metric.metric-alerta strong {
+  color: var(--rojo);
+}
+
+.lista-simple {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-simple li {
+  padding: 8px 10px;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ctl);
+  background: var(--tribuna-2);
+  color: var(--tiza);
+  font-size: 0.9rem;
+}
+
+.lista-chequeos {
+  display: grid;
+  gap: 10px;
+  margin: var(--esp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-chequeos li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ctl);
+  background: var(--tribuna-2);
+}
+
+.lista-chequeos li strong {
+  color: var(--tiza);
+  font-size: 0.9rem;
+}
+
+.icono-ok {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--cancha);
+}
+
+.icono-alerta {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--rojo);
+}
+
+.ayuda {
+  margin-top: var(--esp-2);
+  color: var(--graderia-2);
+  font-size: 0.8rem;
+}
+
+/* --------------------------------------------------------------------------
+   10. Comprobante imprimible (HU-P06 — Eslabón 4)
+   -------------------------------------------------------------------------- */
+
+@media print {
+  .topbar,
+  .nav-inferior,
+  .app-footer,
+  .sidebar,
+  .no-imprimir {
+    display: none !important;
+  }
+
+  body,
+  main {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .page-header,
+  .panel,
+  .card,
+  table,
+  th,
+  td {
+    border-color: #999 !important;
+    background: #fff !important;
+    color: #000 !important;
+    box-shadow: none !important;
+  }
+
+  .badge {
+    border: 1px solid #999 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  a {
+    color: #000 !important;
+    text-decoration: none !important;
+  }
+}

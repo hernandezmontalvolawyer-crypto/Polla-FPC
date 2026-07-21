@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CalendarClock } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { BotonImprimir } from "@/components/ui/boton-imprimir";
 import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { getParticipanteActual } from "@/lib/auth/participante";
 import { prisma } from "@/lib/db/prisma";
@@ -163,7 +164,23 @@ export default async function PaginaMiHistorial() {
       </section>
 
       <section className="panel">
-        <h2>Predicciones por partido</h2>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+            flexWrap: "wrap",
+          }}
+        >
+          <h2 style={{ margin: 0 }}>Predicciones por partido</h2>
+          {partidos.length > 0 && <BotonImprimir />}
+        </div>
+        <p className="ayuda no-imprimir">
+          Comprobante propio: hora de sellado (servidor) y estado de cada
+          predicción, tal como quedaron registrados — útil ante cualquier
+          reclamo (HU-P06).
+        </p>
         {partidos.length === 0 ? (
           <EstadoVacio
             icono={CalendarClock}
@@ -177,6 +194,8 @@ export default async function PaginaMiHistorial() {
                 <tr>
                   <th>Partido</th>
                   <th>Fase / Jornada</th>
+                  <th>Estado</th>
+                  <th>Sellada (COT)</th>
                   <th>Tu marcador</th>
                   <th>Resultado</th>
                   <th>Goleador</th>
@@ -234,6 +253,14 @@ export default async function PaginaMiHistorial() {
                       <td>
                         {etiquetaFase(partido.fase)} · J{partido.jornada}
                         {partido.grupo ? ` (${partido.grupo})` : ""}
+                      </td>
+                      <td>
+                        <span className={`badge ${abierto ? "" : "muted"}`}>
+                          {abierto ? "Abierta" : "Cerrada"}
+                        </span>
+                      </td>
+                      <td>
+                        {prediccion ? formatearEnCot(prediccion.timestamp_envio) : "—"}
                       </td>
                       <td className="numero">
                         {prediccion

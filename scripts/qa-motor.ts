@@ -1,6 +1,7 @@
 // QA del motor de puntuación — pruebas de las funciones puras (D.5, D.6,
 // D.7) sin base de datos. Ejecutar: npm run qa:motor
 import assert from "node:assert/strict";
+import { verificarEntornoCritico } from "@/lib/arranque/verificar-entorno";
 import { calcularPuntosCampeon } from "@/lib/scoring/categoria-campeon";
 import { calcularPuntosClasificados } from "@/lib/scoring/categoria-clasificados";
 import { calcularPuntosFinalistas } from "@/lib/scoring/categoria-finalistas";
@@ -358,5 +359,125 @@ prueba(
     );
   }
 );
+
+console.log(
+  "Arranque — variables de entorno críticas (Eslabón 4, tarea 2: función pura, sin tocar process.env real)"
+);
+const ENTORNO_VALIDO: Record<string, string | undefined> = {
+  DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/polla_qa",
+  NEXT_PUBLIC_SUPABASE_URL: "https://ejemplo.supabase.co",
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: "clave-anon",
+  ADMIN_EMAILS: "admin1@correo.com,admin2@correo.com",
+  TIMEZONE: "America/Bogota",
+  NEXT_PUBLIC_APP_URL: "https://polla.vercel.app",
+};
+
+prueba("entorno completo y coherente → ok", () =>
+  assert.equal(verificarEntornoCritico(ENTORNO_VALIDO).ok, true)
+);
+prueba("DATABASE_URL ausente → falla solo ese chequeo", () => {
+  const r = verificarEntornoCritico({ ...ENTORNO_VALIDO, DATABASE_URL: undefined });
+  assert.equal(r.ok, false);
+  assert.equal(r.chequeos.find((c) => c.clave === "database_url")?.ok, false);
+});
+prueba("DATABASE_URL con formato no-Postgres → falla", () =>
+  assert.equal(
+    verificarEntornoCritico({ ...ENTORNO_VALIDO, DATABASE_URL: "mysql://x" }).ok,
+    false
+  )
+);
+prueba("Supabase parcial (solo URL, sin anon key) → falla", () =>
+  assert.equal(
+    verificarEntornoCritico({
+      ...ENTORNO_VALIDO,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: undefined,
+    }).ok,
+    false
+  )
+);
+prueba("ni Supabase ni modo local configurados → falla (nadie podría autenticarse)", () =>
+  assert.equal(
+    verificarEntornoCritico({
+      ...ENTORNO_VALIDO,
+      NEXT_PUBLIC_SUPABASE_URL: undefined,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: undefined,
+    }).ok,
+    false
+  )
+);
+prueba("modo local con AUTH_MODO_LOCAL_SECRETO corto → falla", () =>
+  assert.equal(
+    verificarEntornoCritico({
+      DATABASE_URL: ENTORNO_VALIDO.DATABASE_URL,
+      ADMIN_EMAILS: ENTORNO_VALIDO.ADMIN_EMAILS,
+      TIMEZONE: ENTORNO_VALIDO.TIMEZONE,
+      NEXT_PUBLIC_APP_URL: ENTORNO_VALIDO.NEXT_PUBLIC_APP_URL,
+      AUTH_MODO_LOCAL: "1",
+      AUTH_MODO_LOCAL_SECRETO: "corto",
+    }).ok,
+    false
+  )
+);
+prueba("modo local con secreto de 32+ caracteres → ok sin Supabase", () =>
+  assert.equal(
+    verificarEntornoCritico({
+      DATABASE_URL: ENTORNO_VALIDO.DATABASE_URL,
+      ADMIN_EMAILS: ENTORNO_VALIDO.ADMIN_EMAILS,
+      TIMEZONE: ENTORNO_VALIDO.TIMEZONE,
+      NEXT_PUBLIC_APP_URL: ENTORNO_VALIDO.NEXT_PUBLIC_APP_URL,
+      AUTH_MODO_LOCAL: "1",
+      AUTH_MODO_LOCAL_SECRETO: "a".repeat(32),
+    }).ok,
+    true
+  )
+);
+prueba("ADMIN_EMAILS vacío → falla (nadie podría entrar a /admin)", () =>
+  assert.equal(
+    verificarEntornoCritico({ ...ENTORNO_VALIDO, ADMIN_EMAILS: "" }).ok,
+    false
+  )
+);
+prueba("ADMIN_EMAILS con un valor sin formato de correo → falla", () =>
+  assert.equal(
+    verificarEntornoCritico({
+      ...ENTORNO_VALIDO,
+      ADMIN_EMAILS: "admin1@correo.com,no-es-un-correo",
+    }).ok,
+    false
+  )
+);
+prueba("TIMEZONE con identificador IANA inválido → falla", () =>
+  assert.equal(
+    verificarEntornoCritico({ ...ENTORNO_VALIDO, TIMEZONE: "No/Existe" }).ok,
+    false
+  )
+);
+prueba("TIMEZONE ausente → ok (usa el valor por defecto de @/lib/time/cot)", () =>
+  assert.equal(
+    verificarEntornoCritico({ ...ENTORNO_VALIDO, TIMEZONE: undefined }).ok,
+    true
+  )
+);
+prueba("NEXT_PUBLIC_APP_URL ausente → falla", () =>
+  assert.equal(
+    verificarEntornoCritico({ ...ENTORNO_VALIDO, NEXT_PUBLIC_APP_URL: undefined }).ok,
+    false
+  )
+);
+prueba("NEXT_PUBLIC_APP_URL con formato no-URL → falla", () =>
+  assert.equal(
+    verificarEntornoCritico({ ...ENTORNO_VALIDO, NEXT_PUBLIC_APP_URL: "no-es-una-url" }).ok,
+    false
+  )
+);
+prueba("ningún mensaje de chequeo incluye el valor real de una variable", () => {
+  const r = verificarEntornoCritico({
+    ...ENTORNO_VALIDO,
+    DATABASE_URL: "mysql://usuario-secreto:clave-secreta@host/db",
+  });
+  const detalles = r.chequeos.map((c) => c.detalle).join(" ");
+  assert.equal(detalles.includes("usuario-secreto"), false);
+  assert.equal(detalles.includes("clave-secreta"), false);
+});
 
 console.log(`\nQA MOTOR: ${pruebas} pruebas superadas ✅`);

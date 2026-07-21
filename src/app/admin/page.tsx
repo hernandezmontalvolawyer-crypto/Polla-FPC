@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  Activity,
   CalendarDays,
   Coins,
   ListOrdered,
@@ -50,6 +51,12 @@ const modulos: Array<{
     titulo: "Auditoría",
     descripcion: "Trazabilidad de acciones administrativas relevantes.",
     icono: ScrollText,
+  },
+  {
+    href: "/admin/salud",
+    titulo: "Salud del sistema",
+    descripcion: "Pausa de infraestructura, correo y ceguera ante fallos en un solo lugar.",
+    icono: Activity,
   },
 ];
 

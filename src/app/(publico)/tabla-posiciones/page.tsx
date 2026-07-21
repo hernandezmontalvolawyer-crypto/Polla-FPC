@@ -4,10 +4,12 @@ import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { Podio } from "@/components/ui/podio";
 import { getUsuarioSesion } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
+import { obtenerEstadoSistema } from "@/lib/observabilidad/estado-sistema";
 import {
   CATEGORIAS_ORDENADAS,
   obtenerTablaPosiciones,
 } from "@/lib/scoring/tabla-general";
+import { formatearEnCot } from "@/lib/time/cot";
 
 // HU-P05 - Tabla de posiciones pública con desglose por categoría.
 export const dynamic = "force-dynamic";
@@ -54,9 +56,10 @@ export default async function PaginaTablaPosiciones() {
     );
   }
 
-  const [filas, miUsuarioId] = await Promise.all([
+  const [filas, miUsuarioId, estadoSistema] = await Promise.all([
     obtenerTablaPosiciones(),
     obtenerMiUsuarioId(),
+    obtenerEstadoSistema(),
   ]);
 
   return (
@@ -68,6 +71,17 @@ export default async function PaginaTablaPosiciones() {
           Clasificación general con desglose por categoría. Los empates se
           resuelven por el envío más temprano de la predicción inicial y, si
           persisten, por más aciertos de marcador exacto.
+        </p>
+        {/* Derivada del último resultado que realmente cambió la tabla
+            (estado_sistema.tabla_posiciones_revalidada_en), no de la hora de
+            renderizado — evita mostrar una fecha falsamente "reciente" si
+            una revalidación quedó en caché vieja (Eslabón 4, tarea 6). */}
+        <p>
+          <span className="badge muted">
+            {estadoSistema?.tabla_posiciones_revalidada_en
+              ? `Última actualización: ${formatearEnCot(estadoSistema.tabla_posiciones_revalidada_en)} COT`
+              : "Aún sin actualizaciones registradas"}
+          </span>
         </p>
       </header>
 

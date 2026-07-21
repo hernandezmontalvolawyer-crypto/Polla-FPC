@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
+  Activity,
   CalendarDays,
   ClipboardList,
   Coins,
@@ -41,6 +42,7 @@ const ICONOS: Record<string, LucideIcon> = {
   fases: Shield,
   fondo: Coins,
   auditoria: ScrollText,
+  salud: Activity,
 };
 
 export type EnlaceNav = {

@@ -1,10 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import type { ResultadoAccion } from "@/actions/tipos";
 import { registrarEvento } from "@/lib/auditoria/registrar-evento";
 import { requireAdmin } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db/prisma";
+import { revalidarTablaPosiciones } from "@/lib/observabilidad/estado-sistema";
 import { recalcularPuntajesLargoPlazo } from "@/lib/scoring/recalcular-puntajes-largo-plazo";
 import { parseId } from "@/lib/validaciones/entrada";
 
@@ -62,6 +62,6 @@ export async function marcarClasificados(
     await recalcularPuntajesLargoPlazo(tx);
   });
 
-  revalidatePath("/tabla-posiciones");
+  await revalidarTablaPosiciones();
   return { exito: true };
 }

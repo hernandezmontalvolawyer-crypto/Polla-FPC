@@ -16,9 +16,13 @@ El código está listo para desplegar; estos pasos requieren **tus cuentas**
    producción; agrega a *Redirect URLs*:
    - `https://<tu-dominio>/auth/confirm`
    - `http://localhost:3000/auth/confirm` (desarrollo)
-6. **Auth → SMTP Settings**: configura un SMTP externo (p. ej. Resend, capa
-   gratuita). El SMTP por defecto envía ~3 correos/hora — insuficiente para
-   la ventana de registro previa al 23 de julio.
+6. **Auth → SMTP Settings**: configura un SMTP externo — **obligatorio, no
+   opcional**: el SMTP por defecto de Supabase envía ~3 correos/hora,
+   insuficiente tanto para la ventana de registro previa al 23 de julio
+   (hasta 50 altas) como para los inicios de sesión recurrentes durante los
+   ~4 meses del torneo (cada magic link consume un correo). Ver la sección
+   6 más abajo, "SMTP externo — procedimiento completo", **antes** de abrir
+   inscripciones.
 7. **SQL Editor**: ejecuta `docs/sql/habilitar-rls.sql` (obligatorio — ver
    justificación dentro del archivo).
 8. Verifica que RLS quedó activo con `npm run verificar:rls` (usa solo la
@@ -41,9 +45,19 @@ versionado (está en `.gitignore`).
    migraciones se aplican en cada despliegue).
 3. **Settings → Environment Variables** (Production y Preview): todas las de
    `.env.example` con los valores reales del paso 1, más
-   `ADMIN_EMAILS` (tu correo), `NEXT_PUBLIC_APP_URL` (el dominio final) y
-   `TIMEZONE=America/Bogota`.
+   `ADMIN_EMAILS` (tu correo), `NEXT_PUBLIC_APP_URL` (el dominio final),
+   `TIMEZONE=America/Bogota` y `CRON_SECRET` (ver sección 7, "Keep-alive
+   contra la pausa de Supabase" — necesario para que la tarea programada
+   funcione desde el primer despliegue).
 4. Despliega. Cada push a `main` redespliega automáticamente.
+
+   Si falta o es incoherente cualquiera de las variables críticas
+   (`DATABASE_URL`, Supabase o modo local, `ADMIN_EMAILS`, `TIMEZONE`,
+   `NEXT_PUBLIC_APP_URL`), el servidor **se niega a arrancar** desde el
+   primer arranque en frío (Eslabón 4, `src/instrumentation.ts`) — cada
+   petición devuelve `500` y el log de Vercel señala exactamente cuál
+   variable falta, en vez de fallar en silencio la primera vez que un
+   participante intenta iniciar sesión.
 
 ## 4. Primer administrador (bootstrap)
 
@@ -117,10 +131,115 @@ cualquier administrador, así que no queda una puerta abierta permanente.
    producción). Borra las filas desde el editor de Supabase; la bitácora de
    auditoría puede conservarse.
 
+## 6. SMTP externo — procedimiento completo
+
+Obligatorio antes de abrir inscripciones (paso 6 de la sección 1). El SMTP
+por defecto de Supabase (~3 correos/hora) no alcanza ni para la ventana de
+registro ni para los inicios de sesión recurrentes de los ~4 meses del
+torneo.
+
+1. **Elige un proveedor con capa gratuita suficiente** — p. ej. Resend (100
+   correos/día, 3.000/mes en el plan gratuito a la fecha de esta guía;
+   verifica los límites vigentes antes de decidir). Cualquier proveedor SMTP
+   estándar sirve; el resto de esta guía asume que ya tienes una cuenta.
+2. **Verifica tu dominio de envío** en el panel del proveedor (p. ej. Resend
+   → Domains → Add Domain). No envíes desde un dominio sin verificar: la
+   mayoría de proveedores de correo destino lo descartan o lo marcan como
+   spam sin excepción.
+3. **Agrega los registros DNS que pida el proveedor** en tu proveedor de
+   dominio:
+   - **SPF** (`TXT`, normalmente en la raíz o en un subdominio de envío):
+     autoriza al proveedor a enviar en nombre de tu dominio. Si ya tienes un
+     registro SPF por otro servicio, agrega el mecanismo `include:` del
+     proveedor al mismo registro — un dominio solo puede tener un registro
+     SPF válido.
+   - **DKIM** (`TXT`, normalmente `<selector>._domainkey.tudominio.com`):
+     firma criptográfica de los correos salientes. El proveedor te da el
+     nombre exacto del registro y el valor.
+   - Opcional pero recomendado: **DMARC** (`TXT` en `_dmarc.tudominio.com`)
+     con una política inicial permisiva (`p=none`) para monitorear sin
+     bloquear mientras confirmas que todo entrega bien.
+4. **Espera la propagación y confirma "Verificado"** en el panel del
+   proveedor antes de continuar (puede tardar minutos a horas según tu DNS).
+5. **Supabase → Authentication → SMTP Settings**: activa "Enable Custom
+   SMTP" y completa host, puerto, usuario, contraseña y el remitente
+   (`EMAIL_FROM`) con una dirección del dominio verificado en el paso 2.
+6. **Prueba de entregabilidad obligatoria contra tres proveedores de correo
+   distintos** antes de abrir inscripciones (p. ej. Gmail, Outlook/Hotmail y
+   un tercero — Yahoo o un correo corporativo): registra o inicia sesión con
+   una cuenta de cada proveedor y confirma, en cada uno, que el correo:
+   - llega en menos de un par de minutos,
+   - **no cae en spam/promociones**,
+   - y el enlace del magic link funciona.
+
+   Si falla en alguno, revisa SPF/DKIM/DMARC antes de reintentar — no abras
+   inscripciones con un proveedor sin probar, porque un participante que no
+   recibe su enlace de acceso queda bloqueado sin aviso.
+
+Esta sección es intencionalmente **solo de configuración de plataforma**:
+no hay código de integración de correo en este repositorio (arquitectura,
+sección (a)) — la aplicación nunca envía correo directamente, delega por
+completo en Supabase Auth.
+
+## 7. Keep-alive contra la pausa de Supabase
+
+Supabase en capa gratuita pausa el proyecto tras 7 días sin actividad — una
+pausa implica indisponibilidad total, y el torneo tiene recesos entre fases
+donde una semana sin tráfico real es plausible.
+
+**Alternativas evaluadas y descartadas:**
+
+- **Disciplina humana** (entrar al panel una vez por semana): es el
+  procedimiento que esta guía recomendaba antes del Eslabón 4. Queda
+  descartado como control primario porque es un punto único de falla que
+  depende de que una persona recuerde hacerlo justo en las semanas de receso
+  del torneo — cuando menos motivo hay para entrar al panel —, no deja
+  registro verificable de que ocurrió, y no escala si el propietario está de
+  viaje o delega la operación. Sigue siendo una defensa de respaldo
+  razonable (revisar el panel si algo se ve raro), pero no un control.
+- **Servicio externo de monitoreo** (UptimeRobot, cron-job.org, etc.):
+  descartado porque viola la restricción explícita de este eslabón de no
+  agregar servicios de terceros más allá del proveedor de correo, y porque
+  introduce una dependencia nueva con su propio riesgo de capa gratuita
+  (pausa, límite de solicitudes, cambio de términos) — resolvería un punto
+  único de falla creando otro. También obligaría a exponer el endpoint (o
+  su token) a una cuenta de un tercero, ampliando la superficie de secretos
+  a administrar sin necesidad.
+- **Elegido: tarea programada de Vercel (`vercel.json`)**: no es un servicio
+  nuevo — es una función del mismo proveedor donde ya está desplegada la
+  aplicación, sin cuenta ni configuración adicional más allá de una variable
+  de entorno. Vercel protege la invocación automáticamente (cabecera
+  `Authorization: Bearer $CRON_SECRET`), así que no hay que exponer el
+  token a nada externo. Costo: cero en el plan Hobby. Riesgo: el mismo
+  proveedor que ya aloja la app (no se añade un tercer eslabón a la cadena
+  de disponibilidad).
+
+**Configuración:**
+
+1. `vercel.json` (versionado en el repositorio) ya declara la tarea:
+   `GET /api/keep-alive` una vez al día (`0 13 * * *`, 13:00 UTC = 8:00 a.m.
+   COT). El plan Hobby de Vercel limita las tareas programadas a una
+   ejecución diaria como máximo por tarea — es la frecuencia máxima
+   disponible en este plan, y sobra: siete ejecuciones diarias contra un
+   umbral de pausa de 7 días dejan un margen amplio incluso si alguna
+   ejecución individual fallara.
+2. En **Vercel → Settings → Environment Variables**, agrega `CRON_SECRET`
+   con un valor aleatorio (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`).
+   Vercel adjunta automáticamente `Authorization: Bearer $CRON_SECRET` a las
+   invocaciones que él mismo dispara — no hay nada más que configurar; el
+   endpoint ya verifica esa cabecera y responde `401` a cualquier otra
+   petición.
+3. Redespliega para que la variable tome efecto.
+4. Verifica en **Vercel → Settings → Cron Jobs** que la tarea aparece y
+   revisa su historial de ejecuciones periódicamente (ver también el
+   indicador 5 de `/admin/salud`, "Último keep-alive registrado" — si tiene
+   más de 2 días de antigüedad, algo dejó de correr).
+
 ## Recordatorios operativos
 
-- Supabase (free) pausa el proyecto tras 7 días de inactividad: entra al
-  panel al menos una vez por semana durante el torneo, o programa una
-  consulta trivial mensual.
+- La pausa de Supabase por inactividad (7 días) queda cubierta por el
+  keep-alive automatizado de la sección 7 — ya no depende de que alguien
+  entre al panel manualmente. Aun así, revisa `/admin/salud` de vez en
+  cuando: es la vista única de continuidad y observabilidad del sistema.
 - El proyecto usa Vercel Hobby (uso personal, sin fines de lucro) — coherente
   con la polla, pero revisa los términos vigentes.

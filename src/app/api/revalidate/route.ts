@@ -1,6 +1,6 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getAdminActual } from "@/lib/auth/guards";
+import { revalidarTablaPosiciones } from "@/lib/observabilidad/estado-sistema";
 
 // Endpoint de revalidación manual (respaldo — la vía principal es
 // revalidatePath() dentro de las Server Actions administrativas).
@@ -15,6 +15,6 @@ export async function POST() {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  revalidatePath("/tabla-posiciones");
+  await revalidarTablaPosiciones();
   return NextResponse.json({ revalidated: true });
 }

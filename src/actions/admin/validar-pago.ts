@@ -1,11 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { registrarEvento } from "@/lib/auditoria/registrar-evento";
 import { requireAdmin } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db/prisma";
+import { revalidarTablaPosiciones } from "@/lib/observabilidad/estado-sistema";
 import { recalcularFondoPremios } from "@/lib/scoring/recalcular-fondo-premios";
 import { ahoraUtc } from "@/lib/time/cot";
 import { parseId } from "@/lib/validaciones/entrada";
@@ -115,7 +115,7 @@ export async function validarPago(formData: FormData): Promise<void> {
     throw error;
   }
 
-  revalidatePath("/tabla-posiciones");
+  await revalidarTablaPosiciones();
   redirect(
     `/admin/pagos?mensaje=${encodeURIComponent(
       `Pago de ${usuario.nombre_completo} marcado como ${decision}.`
