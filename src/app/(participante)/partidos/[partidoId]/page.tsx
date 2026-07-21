@@ -134,17 +134,23 @@ export default async function PaginaPrediccionPartido({
         </div>
 
         <p style={{ textAlign: "center" }}>
-          {formatearFechaLarga(partido.fecha_hora_partido)} COT ·{" "}
-          {estadoCierre.abierto ? (
-            <CuentaRegresiva
-              cierreIso={estadoCierre.cierre.toISOString()}
-              etiqueta="Cierra en"
-            />
-          ) : (
-            <span className="badge muted">Predicciones cerradas</span>
-          )}
+          {formatearFechaLarga(partido.fecha_hora_partido)} COT
         </p>
       </header>
+      {/* Sticky (.barra-cierre) para que el cierre siga visible al bajar por
+          el formulario (Eslabón 5, tarea 4); el cierre lo calcula siempre el
+          servidor (estadoCierre.cierre), el reloj local solo anima el
+          conteo. */}
+      <p className="barra-cierre" style={{ justifyContent: "center" }}>
+        {estadoCierre.abierto ? (
+          <CuentaRegresiva
+            cierreIso={estadoCierre.cierre.toISOString()}
+            etiqueta="Cierra en"
+          />
+        ) : (
+          <span className="badge muted">Predicciones cerradas</span>
+        )}
+      </p>
 
       {estadoCierre.abierto ? (
         <>

@@ -96,10 +96,18 @@ export default async function PaginaPrediccionInicial() {
         <h1>Predicción inicial</h1>
         <p>
           Formulario abierto hasta el{" "}
-          <strong>{formatearEnCot(estadoCierre.cierre)} COT</strong> ·{" "}
-          <CuentaRegresiva cierreIso={estadoCierre.cierre.toISOString()} />
+          <strong>{formatearEnCot(estadoCierre.cierre)} COT</strong>
         </p>
       </header>
+      {/* Fuera del page-header y con position:sticky (.barra-cierre) para
+          que el tiempo restante siga visible mientras el participante se
+          desplaza por un formulario largo (Eslabón 5, tarea 4) — el cierre
+          en sí siempre viene calculado por el servidor (estadoCierre.cierre);
+          el reloj del navegador solo anima el conteo dentro de
+          CuentaRegresiva, nunca decide si el formulario sigue abierto. */}
+      <p className="barra-cierre">
+        <CuentaRegresiva cierreIso={estadoCierre.cierre.toISOString()} />
+      </p>
       {resumenEnviado}
       <section className="panel">
         <h2>{prediccion?.estado === "enviada" ? "Editar predicción" : "Arma tu quiniela"}</h2>

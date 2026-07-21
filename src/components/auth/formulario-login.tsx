@@ -61,7 +61,12 @@ export function FormularioLogin({ supabaseConfigurado, modoLocal }: Props) {
         },
       });
       if (error) {
-        setMensajeError(error.message);
+        // No se muestra error.message: el texto del proveedor puede incluir
+        // detalles internos (límites de tasa, configuración del servicio)
+        // que no le corresponden al participante (Eslabón 5, tarea 6).
+        setMensajeError(
+          "No pudimos enviar el enlace de acceso. Verifica el correo e inténtalo de nuevo en unos minutos."
+        );
         setEstado("error");
         return;
       }

@@ -163,7 +163,10 @@ main > section + section {
 }
 
 :focus-visible {
-  outline: 3px solid rgba(29, 185, 84, 0.55);
+  /* Sólido, no translúcido: rgba(29,185,84,.55) medía ~2.95:1 contra el
+     fondo oscuro, por debajo del 3:1 exigido para indicadores no textuales
+     (WCAG 1.4.11). var(--cancha) a opacidad completa mide 7.11:1. */
+  outline: 3px solid var(--cancha);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -293,8 +296,8 @@ main > section + section {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  min-height: 42px;
+  width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 1px solid var(--linea);
   border-radius: var(--radio-ctl);
@@ -627,6 +630,28 @@ fieldset {
   }
 }
 
+/* Barra de cierre permanente (Eslabón 5, tarea 4): mantiene visible el
+   tiempo restante mientras el participante se desplaza por un formulario
+   largo (predicción inicial), en vez de quedar solo en el encabezado. Se
+   fija justo debajo de la barra superior (position:sticky, no fixed, para
+   no tapar contenido cuando no hace falta). */
+.barra-cierre {
+  position: sticky;
+  top: 66px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--esp-4);
+  padding: 10px 14px;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ctl);
+  background: rgba(19, 32, 48, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
 /* --------------------------------------------------------------------------
    7. Escudos, avatares y duelos
    -------------------------------------------------------------------------- */
@@ -714,13 +739,19 @@ fieldset {
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   text-align: center;
 }
 
 .duelo-equipo .nombre {
+  max-width: 100%;
   font-family: var(--fuente-display);
   font-weight: 750;
   line-height: 1.15;
+  /* Un nombre de una sola palabra larga (sin espacio para envolver) podía
+     desbordar horizontalmente la grilla .duelo a 360px de ancho — probado
+     con un nombre sintético de 36 caracteres (541px de desborde real). */
+  overflow-wrap: anywhere;
 }
 
 .duelo-equipo .rol {
@@ -1312,8 +1343,13 @@ input[type="checkbox"] {
 input:focus,
 select:focus,
 textarea:focus {
+  /* No se quita el outline nativo (:focus-visible de la sección 2 sigue
+     aplicando): box-shadow/border-color son un refuerzo visual, no un
+     reemplazo. En modo de alto contraste forzado (Windows Forced Colors)
+     box-shadow y border-color personalizados se ignoran, pero outline se
+     respeta — sin él, el campo enfocado quedaría sin ninguna señal visible
+     para esas personas usuarias (WCAG 2.4.7). */
   border-color: var(--cancha);
-  outline: none;
   box-shadow: 0 0 0 3px rgba(29, 185, 84, 0.18);
 }
 
@@ -1841,6 +1877,80 @@ hr {
 /* --------------------------------------------------------------------------
    10. Comprobante imprimible (HU-P06 — Eslabón 4)
    -------------------------------------------------------------------------- */
+
+/* --------------------------------------------------------------------------
+   11. Prevención de error — predicción inicial (Eslabón 5, tarea 3)
+   -------------------------------------------------------------------------- */
+
+/* Pistas de coherencia en vivo, junto a cada control. Solo aparecen cuando
+   hay una incoherencia real (ver formulario-prediccion-inicial.tsx); usan
+   role="status" (aria-live="polite" implícito) para no interrumpir al
+   participante mientras sigue completando el formulario. */
+.pista-coherencia {
+  margin: 2px 0 0;
+  color: var(--trofeo);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.dialogo-confirmacion {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(85vh, 720px);
+  padding: 0;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-card);
+  background: var(--tribuna);
+  color: var(--tiza);
+}
+
+.dialogo-confirmacion::backdrop {
+  background: rgba(4, 8, 12, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+.dialogo-confirmacion-inner {
+  display: grid;
+  gap: var(--esp-3);
+  max-height: min(85vh, 720px);
+  padding: var(--esp-5);
+  overflow-y: auto;
+}
+
+.dialogo-confirmacion h2 {
+  margin: 0;
+}
+
+.resumen-prediccion {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resumen-prediccion li {
+  padding: 10px 12px;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ctl);
+  background: var(--noche-2);
+}
+
+.resumen-prediccion strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--graderia);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.dialogo-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--esp-2);
+}
 
 @media print {
   .topbar,

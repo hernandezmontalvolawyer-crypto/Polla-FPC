@@ -192,14 +192,14 @@ export default async function PaginaMiHistorial() {
             <table>
               <thead>
                 <tr>
-                  <th>Partido</th>
-                  <th>Fase / Jornada</th>
-                  <th>Estado</th>
-                  <th>Sellada (COT)</th>
-                  <th>Tu marcador</th>
-                  <th>Resultado</th>
-                  <th>Goleador</th>
-                  <th>Acierto</th>
+                  <th scope="col">Partido</th>
+                  <th scope="col">Fase / Jornada</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Sellada (COT)</th>
+                  <th scope="col">Tu marcador</th>
+                  <th scope="col">Resultado</th>
+                  <th scope="col">Goleador</th>
+                  <th scope="col">Acierto</th>
                 </tr>
               </thead>
               <tbody>

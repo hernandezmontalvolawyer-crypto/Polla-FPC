@@ -1,5 +1,222 @@
 # Bitácora de mejoras
 
+## Eslabón 5 — Accesibilidad y móvil
+
+Fecha: **2026-07-20** · Commit base: `3607d18`
+
+Auditoría y corrección del flujo crítico (predicción inicial → predicción
+por partido → autorregistro → login → mis predicciones → tabla de
+posiciones) contra WCAG 2.1 nivel AA y usabilidad táctil en teléfono de
+gama media, priorizando la prevención de error de captura en la predicción
+inicial (efecto patrimonial, sin corrección posible tras el cierre).
+
+**Método:** lectura de los seis componentes/páginas del flujo crítico y de
+`globals.css`, cálculo de contraste real de la paleta (script propio
+WCAG-contrast, sin dependencia nueva) y verificación en vivo contra
+`next dev` — inspección de accesible-name por control, orden y visibilidad
+de foco con `Tab` real (no `.focus()` programático, que no dispara
+`:focus-visible` de forma fiable), y medición de `scrollWidth` a 360px de
+ancho de viewport con contenido sintético de peor caso.
+
+### 1. Tabla de auditoría previa a los cambios
+
+| # | Hallazgo | Severidad | Criterio WCAG | Ubicación |
+| --- | --- | --- | --- | --- |
+| H1 | El `<select>` "Campeón" no tiene nombre accesible propio — solo `fieldset`/`legend`, que no lo sustituye para lectores de pantalla | **Bloqueante** | 1.3.1, 3.3.2, 4.1.2 | `formulario-prediccion-inicial.tsx` (predicción inicial) |
+| H2 | El `<select>` "Goleador" tiene el mismo problema | **Bloqueante** | 1.3.1, 3.3.2, 4.1.2 | `formulario-prediccion-partido.tsx` (predicción por partido) |
+| H3 | Sin validación en el momento de la interacción ni confirmación explícita con resumen antes de sellar la predicción inicial | **Alta** | 3.3.1/3.3.4 (espíritu) — requisito explícito de la tarea 3 | `formulario-prediccion-inicial.tsx` |
+| H4 | `input:focus,select:focus,textarea:focus{outline:none;…}` — el foco nativo se desactiva y el reemplazo (`box-shadow`/`border-color`) desaparece por completo en modo de alto contraste forzado (Windows Forced Colors) | **Alta** | 2.4.7 | `globals.css`, sección 11 (formularios) |
+| H5 | Desborde horizontal a 360px cuando el nombre de un equipo es una palabra larga sin espacios — medido: 541px de ancho de documento contra 360px de viewport | **Alta** | 1.4.10 | `globals.css` `.duelo-equipo .nombre`; `partidos/[partidoId]/page.tsx` |
+| H6 | `error.message` de Supabase se muestra tal cual al participante en el login por magic link — riesgo de exponer detalle interno del proveedor | **Alta** | relacionado con la tarea 6 (no exponer detalles internos) | `formulario-login.tsx` |
+| H7 | La cuenta regresiva de cierre no permanece visible al desplazarse por un formulario largo (solo aparece en el encabezado) | **Alta** | requisito explícito de la tarea 4 | `prediccion-inicial/page.tsx`, `partidos/[partidoId]/page.tsx` |
+| H8 | El anillo de `:focus-visible` global mide ≈2.95:1 de contraste contra el fondo — por debajo del 3:1 exigido para indicadores no textuales | **Media** | 1.4.11 | `globals.css`, sección 2 (base) |
+| H9 | Las tablas de datos no marcan `scope="col"` en sus encabezados | **Media** | 1.3.1 (buena práctica) | `mi-historial/page.tsx`, `tabla-posiciones/page.tsx` |
+| H10 | Sin manejo explícito de conexión intermitente: un envío sin conexión queda "Guardando…" sin desenlace claro — ambigüedad percibida de pérdida, aunque el dato sea idempotente en el servidor | **Media** | requisito explícito de la tarea 5 | Los cuatro formularios cliente del flujo |
+| H11 | Botón "Abrir menú" (hamburguesa): 42×42px, bajo el mínimo de 44px recomendado para objetivos táctiles en móvil | **Media** | 2.5.5 es AAA en 2.1 (no hay SC de tamaño de objetivo en AA); verificado igual por instrucción explícita de la tarea 2 | `globals.css` `.nav-toggle` |
+| H12 | Enlaces del pie de página con ~21px de alto, bajo cualquier umbral recomendado de objetivo táctil | **Baja** | idem H11 | `globals.css`, navegación del pie |
+
+**Verificado sin hallazgos** (para que quede constancia de qué se comprobó
+y no solo de qué falló): orden de foco (natural por DOM, sin `tabindex`
+positivo en ningún punto del flujo); anuncio de errores a lectores de
+pantalla (`role="alert"`/`role="status"` ya presentes en los cuatro
+formularios, `aria-live` implícito); tipo de teclado en los campos
+numéricos (`goles_local`/`goles_visitante` ya usan `type="number"
+inputMode="numeric"`); texto alternativo de escudos/avatares
+(`EscudoEquipo`/`Avatar` ya resuelven `alt`/`aria-hidden` correctamente);
+contraste de texto normal, enlaces, badges y mensajes de error/éxito
+(9 combinaciones medidas, todas ≥4.83:1); tablas de datos con desborde
+contenido en su propio contenedor (`.table-wrap{overflow-x:auto}`, patrón
+correcto para tablas anchas, no cuenta como desborde de página).
+
+### 2. Diff comentado por hallazgo corregido
+
+- **H1/H2** — `aria-label` en los `<select>` "campeon" y "goleador"
+  (`formulario-prediccion-inicial.tsx`, `formulario-prediccion-partido.tsx`):
+  nombre accesible propio sin tocar el layout visual (el `legend` ya daba
+  contexto visual suficiente a personas videntes; el hueco era solo para
+  tecnología de asistencia).
+- **H3** — `formulario-prediccion-inicial.tsx` reescrito: `campeon`,
+  `finalista_1` y `finalista_2` pasan a estado controlado (mismo patrón que
+  ya usaban los `clasificados`); pistas en lenguaje llano
+  (`role="status"`, clase `.pista-coherencia`) que aparecen mientras el
+  participante sigue eligiendo, con las mismas tres reglas de coherencia que
+  la Server Action (D.4) — no se duplicó lógica de negocio nueva, se
+  reflejó la existente. El botón principal pasa de `type="submit"` a
+  `type="button"` ("Revisar y confirmar"): valida en el cliente y abre un
+  `<dialog>` nativo (`showModal()`, foco atrapado y `Escape` para cerrar
+  sin JavaScript adicional) con un resumen legible (campeón, finalistas,
+  los 8 clasificados por nombre). Solo el botón "Confirmar y enviar"
+  **dentro** del diálogo es `type="submit"` y de verdad envía el formulario.
+  La Server Action `enviar-prediccion-inicial.ts` **no se tocó**: sigue
+  siendo la única validación vinculante.
+- **H4** — se retira `outline: none;` de la regla
+  `input:focus,select:focus,textarea:focus` en `globals.css`: el
+  `box-shadow`/`border-color` queda como refuerzo visual, no como
+  reemplazo del contorno nativo.
+- **H5** — `.duelo-equipo{min-width:0}` +
+  `.duelo-equipo .nombre{overflow-wrap:anywhere}` en `globals.css`.
+- **H6** — `formulario-login.tsx`: el `catch`/`if (error)` del intento de
+  magic link ya no muestra `error.message`; muestra un mensaje genérico y
+  accionable.
+- **H7** — nueva clase `.barra-cierre` (`position:sticky`, debajo de la
+  barra superior) en `globals.css`; `prediccion-inicial/page.tsx` y
+  `partidos/[partidoId]/page.tsx` mueven `<CuentaRegresiva>` a esa barra,
+  fuera del `page-header` que sí se desplaza con el resto de la página. El
+  cierre en sí sigue viniendo siempre de `estadoCierre.cierre` (servidor);
+  `CuentaRegresiva` no cambió — su reloj local solo anima el conteo, nunca
+  decide (ver `src/components/ui/cuenta-regresiva.tsx`, sin modificar).
+- **H8** — `:focus-visible{outline:3px solid var(--cancha)}` (antes,
+  `rgba(29,185,84,.55)`), en `globals.css`.
+- **H9** — `scope="col"` en los `<th>` de `mi-historial/page.tsx` y
+  `tabla-posiciones/page.tsx`.
+- **H10** — nuevo `src/lib/hooks/usar-estado-conexion.ts`:
+  `useEstadoConexion()` (vía `useSyncExternalStore`, sin desajuste de
+  hidratación) muestra un `role="alert"` y desactiva el envío mientras
+  `navigator.onLine` es `false`; `useEnvioTardando()` avisa
+  (`role="status"`, sin bloquear) si el envío lleva más de 12 s
+  "pendiente" — cubre la conexión intermitente que sigue reportándose
+  "en línea" pero no completa la petición. Aplicado en
+  `formulario-prediccion-inicial.tsx` y `formulario-prediccion-partido.tsx`
+  (prioridades 1 y 2 del flujo). El envío sigue siendo idempotente por
+  diseño previo (upsert por `usuario_id` / `(usuario_id, partido_id)`): un
+  reintento tras una falla de red no duplica fila, y `disabled={pendiente}`
+  ya impedía el doble clic mientras la petición está en curso.
+- **H11** — `.nav-toggle` de 42×42px a 44×44px en `globals.css`.
+
+### 3. Tabla de auditoría posterior
+
+| # | Hallazgo | Estado |
+| --- | --- | --- |
+| H1 | Select "Campeón" sin nombre accesible | ✅ Corregido — `aria-label` |
+| H2 | Select "Goleador" sin nombre accesible | ✅ Corregido — `aria-label` |
+| H3 | Sin validación en vivo ni confirmación previa al envío | ✅ Corregido — pistas en vivo + `<dialog>` de confirmación |
+| H4 | Foco nativo desactivado (`outline:none`) | ✅ Corregido — outline preservado como base |
+| H5 | Desborde horizontal a 360px con nombre largo | ✅ Corregido — verificado: 541px → 360px con el mismo contenido sintético |
+| H6 | Mensaje de error interno del proveedor expuesto | ✅ Corregido — mensaje genérico |
+| H7 | Cuenta regresiva no permanece visible al desplazarse | ✅ Corregido — barra `sticky` |
+| H8 | Contraste del anillo de foco ≈2.95:1 | ✅ Corregido — 7.11:1 con `var(--cancha)` sólido |
+| H9 | Tablas sin `scope="col"` | ✅ Corregido |
+| H10 | Sin manejo de conexión intermitente | ✅ Corregido — aviso + bloqueo mientras offline, aviso de tardanza |
+| H11 | Botón hamburguesa 42×42px | ✅ Corregido — 44×44px |
+| H12 | Enlaces del pie de página ~21px de alto | ⛔ No corregido (ver sección 4) |
+
+### 4. Hallazgos deliberadamente no corregidos
+
+- **H12 — enlaces del pie de página con objetivo táctil pequeño.** No es
+  un criterio de WCAG 2.1 AA (2.5.5 Target Size es AAA; no existe SC de
+  tamaño de objetivo en AA dentro de 2.1). El pie de página es navegación
+  **secundaria** compartida por todo el sitio (`PiePagina`, fuera del
+  flujo crítico priorizado), no un control de captura de datos. Agrandarlo
+  exigiría tocar el espaciado del componente compartido en todas las
+  páginas del sitio, un cambio de mayor superficie que el alcance de este
+  eslabón ("corrige, no reconstruyas") para un hallazgo de severidad baja
+  fuera de las seis pantallas auditadas.
+- **Enumeración de correo en `iniciar-sesion-local.ts` /
+  `registrar-usuario.ts`** ("Ese correo no está registrado en la polla" /
+  "Ya existe un registro con ese correo") — evaluado y dejado igual: es
+  lógica de negocio existente (fuera del alcance permitido: "la lógica de
+  validación de negocio no cambia"), no revela datos de **otro**
+  participante (solo confirma el estado del correo que la propia persona
+  escribió) y ya no incluye detalles internos del sistema — el hallazgo
+  real de la tarea 6 (H6, mensajes de proveedor externo) sí se corrigió.
+- **`box-shadow` de `.stepper input:focus`** (predicción por partido) —
+  durante la auditoría en vivo se detectó que el navegador de este entorno
+  de previsualización no recalcula de forma fiable `box-shadow` en
+  combinación con selectores descendientes + `:focus` (reproducido incluso
+  con una regla `!important` de prueba, aislada, sin relación con el CSS
+  del proyecto) — un límite conocido de la herramienta, no del sitio (ver
+  nota de rAF en la memoria del proyecto). No se tocó ese `box-shadow`
+  porque no hay evidencia de que falle en un navegador real; la corrección
+  de H4 (mantener el `outline` nativo) ya garantiza un indicador de foco
+  visible en ese control con independencia de si el refuerzo por
+  `box-shadow` se renderiza o no.
+
+**Verificación real — los cinco comandos del protocolo:**
+
+| Comando | Resultado |
+| --- | --- |
+| `npm run lint` | `eslint .` sin diagnósticos; `LINT_EXIT=0`. |
+| `npx tsc --noEmit` | Sin salida de errores; `TSC_EXIT=0`. |
+| `npm run qa:motor` | 42 pruebas superadas (sin cambios respecto al Eslabón 4: este eslabón no toca el motor de puntuación); `QA_MOTOR_EXIT=0`. |
+| `npm run build` | Next.js 16.2.10 compiló, generó 24 rutas App Router (sin cambios de superficie); `BUILD_EXIT=0`. |
+| `npm run qa:e2e` | Omitido de forma segura, igual que en eslabones anteriores: `QA_E2E_CONFIRMAR_BORRADO_LOCAL` no está definida. |
+
+**Evidencia en vivo (contra `next dev` + `polla_qa`, sesión "Ana", 360px de
+viewport):**
+
+- 46/46 controles de formulario con nombre accesible programático
+  (`aria-label` o `<label>` envolvente) tras el fix — 0 sin nombre.
+- Orden de `Tab` real hasta un `<select>`: `outlineStyle: solid`,
+  `outlineColor: rgb(29, 185, 84)`, `outlineWidth: 3px` (antes:
+  `outlineStyle: none`).
+- Flujo de confirmación completo probado de punta a punta: pista en vivo
+  ("Tu campeón debe ser uno de tus dos finalistas") al elegir un campeón
+  que no es finalista → corregido → 8 clasificados → "Revisar y
+  confirmar" → diálogo con foco atrapado en "Volver a editar" (primer
+  control, comportamiento nativo de `showModal()`) y resumen exacto
+  (`Campeón: Equipo 01 · Finalistas: Equipo 01 y Equipo 02 · 8
+  clasificados: Equipo 01, …, Equipo 08`) → "Confirmar y enviar" → diálogo
+  se cierra solo, mensaje de éxito, y `prediccion_inicial` pasó de 0 a 1
+  fila en la base de datos (una sola, sin duplicados).
+- Aviso de sin conexión: al simular `navigator.onLine=false` +
+  evento `offline`, aparece el `role="alert"` y el botón de envío se
+  deshabilita de inmediato; al restaurar la conexión, ambos se revierten
+  sin recargar la página.
+- Desborde a 360px: 0px en las seis pantallas del flujo con datos reales;
+  0px también en `partidos/[partidoId]` sustituyendo el nombre de un
+  equipo por una palabra sintética de 36 caracteres (antes del fix: 181px
+  de desborde real, 541px de `scrollWidth` documentado).
+
+**Criterios de aceptación:**
+
+- [x] El flujo crítico completo es operable solo con teclado — orden de
+      foco natural verificado en las seis pantallas; el diálogo de
+      confirmación usa `<dialog>` nativo (atrapa foco y cierra con
+      `Escape` sin JavaScript adicional).
+- [x] Todos los controles de formulario tienen etiqueta asociada
+      programáticamente — 46/46 verificado en vivo tras el fix de H1/H2.
+- [x] Ningún hallazgo bloqueante o alto queda sin corregir o sin
+      justificación expresa — H1–H7 corregidos; no quedó ningún
+      bloqueante/alto sin resolver.
+- [x] No hay desborde horizontal a 360px en ninguna pantalla del flujo
+      crítico — verificado con datos reales y con el caso sintético de
+      peor caso (nombre de equipo sin espacios).
+- [x] Los cinco comandos del protocolo en verde (con `qa:e2e` omitido de
+      forma segura, igual que en eslabones anteriores).
+
+**Riesgos que permanecen abiertos:** H12 y las dos exclusiones documentadas
+en la sección 4; preguntas 4 y 6 de la línea base (medios de pago,
+autorización de E2E destructiva); y, como en los eslabones anteriores, esta
+auditoría se hizo contra datos sintéticos de QA (nombres de equipo
+genéricos) — el hallazgo H5 se demostró con un nombre sintético de peor
+caso precisamente porque los datos reales de los 20 clubes (con nombres
+largos como "Deportivo Independiente Medellín") no estaban cargados en
+este entorno; repetir la verificación de 360px con el fixture real
+(`npm run cargar:datos`) queda como paso recomendado antes de abrir
+inscripciones.
+
+---
+
 ## Eslabón 4 — Continuidad y observabilidad
 
 Fecha: **2026-07-20** · Commit base: `6c13ba1`

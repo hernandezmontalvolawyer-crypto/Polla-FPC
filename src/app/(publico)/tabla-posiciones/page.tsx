@@ -107,12 +107,12 @@ export default async function PaginaTablaPosiciones() {
               <table>
                 <thead>
                   <tr>
-                    <th>#</th>
-                    <th>Participante</th>
+                    <th scope="col">#</th>
+                    <th scope="col">Participante</th>
                     {CATEGORIAS_ORDENADAS.map((categoria) => (
-                      <th key={categoria}>{ENCABEZADOS[categoria]}</th>
+                      <th scope="col" key={categoria}>{ENCABEZADOS[categoria]}</th>
                     ))}
-                    <th>Total</th>
+                    <th scope="col">Total</th>
                   </tr>
                 </thead>
                 <tbody>

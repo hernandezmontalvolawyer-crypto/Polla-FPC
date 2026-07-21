@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { enviarPrediccionPartido } from "@/actions/participante/enviar-prediccion-partido";
 import type { ResultadoAccion } from "@/actions/tipos";
+import { useEnvioTardando, useEstadoConexion } from "@/lib/hooks/usar-estado-conexion";
 
 type JugadorOpcion = { id: number; nombre: string };
 
@@ -93,10 +94,19 @@ export function FormularioPrediccionPartido({
     enviarPrediccionPartido,
     estadoInicial
   );
+  const enLinea = useEstadoConexion();
+  const tardando = useEnvioTardando(pendiente);
 
   return (
     <form action={accion}>
       <input type="hidden" name="partido_id" value={partidoId} />
+
+      {!enLinea && (
+        <p role="alert">
+          Sin conexión a internet: tu predicción NO se ha enviado. Reconéctate
+          para poder guardarla.
+        </p>
+      )}
 
       <fieldset>
         <legend>Marcador exacto (5 pts)</legend>
@@ -121,6 +131,7 @@ export function FormularioPrediccionPartido({
         <legend>Goleador (2 pts, opcional)</legend>
         <select
           name="goleador"
+          aria-label="Goleador (opcional)"
           defaultValue={prediccionActual?.goleadorId ?? ""}
         >
           <option value="">Sin predicción de goleador</option>
@@ -147,8 +158,15 @@ export function FormularioPrediccionPartido({
           Predicción guardada. Puedes editarla hasta 1 hora antes del partido.
         </p>
       )}
+      {tardando && (
+        <p role="status">
+          Esto está tardando más de lo normal — si tu conexión es
+          intermitente, espera un momento. Tu envío anterior sigue vigente
+          hasta que este termine; no se duplica ni se pierde.
+        </p>
+      )}
 
-      <button type="submit" disabled={pendiente}>
+      <button type="submit" disabled={pendiente || !enLinea}>
         {pendiente ? "Guardando…" : "Guardar predicción"}
       </button>
     </form>
